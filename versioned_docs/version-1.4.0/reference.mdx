@@ -38,11 +38,11 @@ GUI/editor launches do not have terminal conversation recovery. Recovery uses He
 
 `al sync` installs a session hook for enabled terminal Claude, Codex, Antigravity, Muse, and Grok clients. Codex and Muse use both native `SessionStart` and `UserPromptSubmit` events because native resume can omit `SessionStart`; recovery registers on the first prompt when necessary. Both require a native conversation identifier. The hook records a provider-native resume command through Agent Layer. HerdR 0.9.3 can acknowledge a stale report without proving it was applied, so Agent Layer resolves the canonical pane with `pane.get` and checks the exact command in socket-adjacent `session.json` before reporting success. That verification normally waits for HerdR’s save debounce; an explicit `applied: false` or a missing durable command retries with a fresh sequence. Without an owned AL terminal launch, for unsupported events, and for background children, it does nothing; an expected supported event without its provider session identifier fails with a diagnostic.
 
-Codex keeps its native shared app-server enabled. Agent Layer projects an early `thread-id` into the repo-local `tui.terminal_title`, preserving activity and the other title preferences. Set `agents.codex.agent_specific.tui.terminal_title = []`, or keep native `.codex/config.toml` `tui.terminal_title = []`, to disable titles; Agent Layer preserves that opt-out and warns that Codex HerdR terminal recovery is unavailable. To re-enable recovery, remove the empty native setting or configure a non-empty agent-specific title list, then run `al sync`. Codex recovery registers on the first prompt when an earlier native event is unavailable. Agent Layer records private Codex failure receipts containing only the provider and diagnostic in `.agent-layer/tmp/herdr-hook-errors/`.
+Codex keeps its native shared app-server enabled. Agent Layer projects an early `thread-id` into the repo-local `tui.terminal_title`, preserving activity and the other title preferences. Set `agents.codex.agent_specific.tui.terminal_title = []`, or keep native `.codex/config.toml` `tui.terminal_title = []`, to disable titles; Agent Layer preserves that opt-out and warns that Codex HerdR terminal recovery is unavailable. To re-enable recovery, remove the empty native setting or configure a non-empty agent-specific title list, then run `al sync`. Codex recovery registers on the first prompt when an earlier native event is unavailable. Agent Layer records private Codex failure receipts containing only the provider and diagnostic in the `herdr-hook-errors/` subdirectory of the working directory.
 
 Session persistence is separate from lifecycle reporting. Muse keeps its builtin `muse:herdr` lifecycle sender; Agent Layer adds only the resume information under that source. Native status remains native. Agent Layer does not add a Copilot recovery hook. A rejected, stale, or not-yet-persisted session report fails with a concise diagnostic rather than falsely claiming recovery is armed. Muse's session report and native lifecycle sender share a source sequence space; Agent Layer does not claim an ordering guarantee between them without native event observation.
 
-Recovery runs `al <provider>` from the restored pane's project directory, so Agent Layer reapplies canonical project configuration and environment. Per-launch flags are not saved or replayed; native harnesses can retain settings in their own conversation state. Agent Layer never persists prompts, credentials, arbitrary arguments, or an environment snapshot. Each AL terminal launch has a private identity record in that launch's existing `.agent-layer/tmp/runs/` directory, keyed by the exec-replaced launch PID and OS creation identity. This excludes plain native launches, other projects and other providers; it also routes Muse’s sanitised hooks. It contains only the socket path, launch working directory, pane, project, provider, and development source identity. A generation derived from the validated Muse launch distinguishes native execs; inbound values are ignored. Codex recipes preserve HerdR’s native deduplication: two panes of the same conversation register identical commands, and recovery reopens that conversation once. Other providers use a dispatch boundary to prevent dispatched native children from claiming their parent panes. Codex matches the selected native title and foreground process. Development hooks pin the resolved source executable and bypass flag. Manual Muse resume before its first prompt, and Antigravity before its first invocation, cannot register recovery because those clients do not provide an earlier ID-bearing hook. Hook acceptance is not a disk-persistence guarantee unless the durable verification succeeds. Native provider authentication, hook trust, and successful remote-session restoration remain provider prerequisites.
+Recovery runs `al <provider>` from the restored pane's project directory, so Agent Layer reapplies canonical project configuration and environment. Per-launch flags are not saved or replayed; native harnesses can retain settings in their own conversation state. Agent Layer never persists prompts, credentials, arbitrary arguments, or an environment snapshot. Each AL terminal launch has a private identity record in that launch's existing [run directory](#ephemeral-artifacts-under-agent-layertmp), keyed by the exec-replaced launch PID and OS creation identity. This excludes plain native launches, other projects and other providers; it also routes Muse’s sanitised hooks. It contains only the socket path, launch working directory, pane, project, provider, and development source identity. A generation derived from the validated Muse launch distinguishes native execs; inbound values are ignored. Codex recipes preserve HerdR’s native deduplication: two panes of the same conversation register identical commands, and recovery reopens that conversation once. Other providers use a dispatch boundary to prevent dispatched native children from claiming their parent panes. Codex matches the selected native title and foreground process. Development hooks pin the resolved source executable and bypass flag. Manual Muse resume before its first prompt, and Antigravity before its first invocation, cannot register recovery because those clients do not provide an earlier ID-bearing hook. Hook acceptance is not a disk-persistence guarantee unless the durable verification succeeds. Native provider authentication, hook trust, and successful remote-session restoration remain provider prerequisites.
 
 ### Example
 
@@ -105,7 +105,7 @@ enabled = true
 # reasoning_effort is optional; when omitted, the client uses its default.
 # reasoning_effort = "xhigh" # codex only
 # local_config_dir sets CODEX_HOME=<repo>/.codex for per-repo auth, sessions, logs, and runtime state.
-# When absent or false, Agent Layer does not set CODEX_HOME.
+# When absent or false, inherited values selecting this repo home are cleared.
 # local_config_dir = false
 # Optional agent-specific passthrough config for Codex (arbitrary TOML tables/keys).
 # These are patched into .codex/config.toml and can override top-level managed keys.
@@ -216,14 +216,28 @@ Project MCP uses native Muse startup behavior. The project schema does not accep
 
 **Migrating from repo-local Muse storage:** sync removes only tracked MCP entries from `.muse-config/muse/settings.json`. It preserves user settings, credentials, and `.muse-data/` sessions. After upgrading, launch from your original terminal shell: processes already running under old XDG redirects retain those values. Native storage may require `muse login` if it is not already authenticated. Historical sessions are not automatically moved and cannot be resumed through the new default storage. Do not delete the historical directories as generated output. Model discovery and the dispatch approval observer now use native user state.
 
-Muse command approvals are projected as workspace-scoped argv-prefix rules in `$XDG_CONFIG_HOME/muse/approval-policy.json` (or `~/.config/muse/approval-policy.json`). Sync replaces only Agent Layer-owned rules for this workspace and preserves native user rules and other workspaces. MCP approvals use a project `PermissionRequest` hook in `.muse/hooks.json`; it rereads canonical configuration on every permission request and approves only enabled Muse-selected servers (including Agent Dispatch), and never persists global MCP grants. Outside YOLO, native denials remain authoritative. Muse MCP approval server IDs must use ASCII letters, digits, hyphens or underscores and have distinct normalized names without adjacent, leading, or trailing underscores; sync rejects ambiguous server names, and ambiguous tool names retain native approval prompts. Command entries must be literal argv prefixes, not shell programs, assignments, or trailing `#` comments; quote a literal `#` argument, such as `git push origin '#123'`. MCP revocation takes effect on the next permission request, including existing sessions. Command policy changes take effect after sync. A private `.muse/agent-layer-policy.json` receipt records the owned native policy directory for this workspace. Cleanup retires Agent Layer command rules only for the current workspace root, including a previous native directory after HOME or XDG changes. A receipt that names another workspace is not used as a retirement target; disabling Muse fails until that receipt is removed. If this workspace directory itself moved, leftover rules keyed to the old path remain in native storage. Projects that never enabled Muse do not inspect native Muse storage. Keep that receipt until disabling and syncing; deleting a workspace without cleanup leaves its scoped rules in native storage. Non-YOLO runs keep native approvals and sandboxing, pass `--approval-mode untrusted --approval-judge off`, and never receive `--disable-approval`; only explicit `approvals.mode = "yolo"` receives `--yolo`. Headless dispatch remains available under every approval mode. A read-only `muse serve` observer checks the dispatch session through Muse's supported `approval/listPending` method; when an action requires human approval, Agent Layer fails the dispatch and verifies provider termination without an inactivity deadline or broader permissions. Muse's separate `request_user_input` tool is auto-cancelled in headless dispatch with `--user-input-auto-resolve`. Completion chime and statusline projection are unsupported because no sufficiently precise native completion-hook/statusline contract was established.
+Muse command approvals are projected as workspace-scoped argv-prefix rules in `$XDG_CONFIG_HOME/muse/approval-policy.json` (or `~/.config/muse/approval-policy.json`). Sync merges this workspace’s Agent Layer-owned rules in place: surviving argv prefixes retain their position and native fields, removed prefixes are deleted, and only new prefixes are appended. Duplicate command entries produce one rule. An unchanged rule list leaves the file bytes and modification time unchanged, including after other workspaces sync. Grants are scoped to each exact canonical workspace root; nested roots retain separate rules. Native user rules and retained rules for other workspaces preserve their bytes and relative order.
+
+MCP approvals use a project `PermissionRequest` hook in `.muse/hooks.json`; it rereads canonical configuration on every permission request and approves only enabled Muse-selected servers (including Agent Dispatch), and never persists global MCP grants. Outside YOLO, native denials remain authoritative. Muse MCP approval server IDs must use ASCII letters, digits, hyphens or underscores and have distinct normalized names without adjacent, leading, or trailing underscores; sync rejects ambiguous server names, and ambiguous tool names retain native approval prompts. Command entries must be literal argv prefixes, not shell programs, assignments, or trailing `#` comments; quote a literal `#` argument, such as `git push origin '#123'`. MCP revocation takes effect on the next permission request, including existing sessions. Command policy changes take effect after sync.
+
+A private `.muse/agent-layer-policy.json` receipt records the owned native policy directory for this workspace. Disabling Muse retires command rules only for the current workspace root, including a previous native directory after HOME or XDG changes. Alias spellings of the same native directory do not trigger retirement. A receipt that names another workspace or contains unclean ownership paths is not used as a retirement target; disabling Muse fails until that receipt is removed or repaired. An enabled sync rewrites a clean receipt for the current workspace. Projects that never enabled Muse do not inspect native Muse storage. Keep the receipt while the workspace owns grants.
+
+Every Muse-enabled sync also attempts to prune provable orphans in the current native policy directory, even with no allowed commands. A candidate must have the exact `agent-layer:<workspace_root>` owner reason, effect `allow`, durability `local_persistent`, kind `shell_command_argv_prefix`, and an absolute clean root. Other roots are pruned only when the root or its receipt is missing, the root exists as a non-directory other than a symlink, or a valid Agent Layer receipt names a provably different native policy directory or workspace root. Differing path spellings are compared by filesystem identity; aliases of the same directory are kept without merging their separately scoped rules. Permission errors, malformed receipts, symlinked roots, non-directory or symlinked `.muse` paths, and non-regular or symlinked receipts are uncertain and their rules are preserved. Ownership checks run under Muse’s native policy lock. When this workspace has no commands or existing grants to update, pruning is best-effort: unsupported native state or a busy policy lock skips pruning, and lock or I/O failures do not fail sync. Optional pruning makes only one non-blocking lock attempt; doctor reports unsupported native state.
+
+Stale grants for deleted roots or roots with missing or mismatched receipts are removed by the next Muse-enabled `al sync` in any workspace that can lock and update the same supported native policy directory. A new project at a reused path no longer keeps inheriting those stale grants after that sync. Moving a workspace makes its old rules eligible once the old path disappears. Rules for temporarily unavailable roots, such as unmounted volumes, are also removed; that workspace’s next Muse-enabled sync restores its desired grants. Sync in the current workspace restores its own receipt before adding or retaining its grants.
+
+For Muse-enabled projects, `al doctor` reports owned rule/root counts and provable orphan roots with rule counts. If the current workspace’s receipt is missing or names another root or native policy directory, doctor warns that other workspaces’ Muse-enabled syncs may remove its grants and recommends running `al sync` here to rewrite the receipt. If ownership is uncertain because `.muse` or the receipt is symlinked, non-regular, unreadable, or malformed, doctor says the grants are kept but cleanup cannot be verified. It recommends making `.muse` a real directory and its receipt a regular file (or removing the bad receipt), then running `al sync` here. Doctor separately lists other roots whose ownership cannot be verified (unreadable, malformed or unclean receipts, symlinked roots, or symlinked or non-directory `.muse` paths); their grants are kept. Repair or remove that workspace’s receipt or bad `.muse`, then run `al sync` there. If the path is no longer a workspace (for example it is now a symlink), remove or rename that path so the next Muse-enabled sync can prune its grants. Non-directory roots such as regular files or FIFOs are provable orphans and are listed for pruning. Doctor also lists still-valid roots nested inside another owned root or under common locations for isolated checkouts (the working and worktrees directories, the project cache, legacy `.agent-layer/tmp/`, or the native worktree directories), including copies whose parent owns no rules. Lists are bounded and sorted, and inspection is read-only. These roots are not removed automatically; leave real nested projects alone. If a listed copy is disposable, delete it then run `al sync` in a Muse-enabled workspace using that native policy directory, or set `enabled = false` under `[agents.muse]` in the copy’s `.agent-layer/config.toml` and run `al sync` there.
+
+Non-YOLO runs keep native approvals and sandboxing, pass `--approval-mode untrusted --approval-judge off`, and never receive `--disable-approval`; only explicit `approvals.mode = "yolo"` receives `--yolo`. Headless dispatch remains available under every approval mode. A read-only `muse serve` observer checks the dispatch session through Muse's supported `approval/listPending` method; when an action requires human approval, Agent Layer fails the dispatch and verifies provider termination without an inactivity deadline or broader permissions. Muse's separate `request_user_input` tool is auto-cancelled in headless dispatch with `--user-input-auto-resolve`. Completion chime and statusline projection are unsupported because no sufficiently precise native completion-hook/statusline contract was established.
 
 Each agent has an `enabled` flag and an optional `model` value. Omit `model` and `reasoning_effort` to use the client defaults.
 
 Wizard, Doctor, and Dispatch options share live model discovery for Claude,
 Codex, Grok, Muse, Antigravity, and Copilot CLI. Discovery uses the project's normal provider
 configuration without sync or inference, runs concurrently across harnesses,
-and allows ten seconds per lookup. Wizard starts queries before its first configuration screen; disabled Muse waits until you enable it and open its model picker, waits only when
+and allows ten seconds per lookup. Discovery stops each harness and any child
+processes that remain in its process group before returning, including on interrupt;
+Claude instead receives end of input so it can finish saving refreshed credentials. Wizard starts queries before its first configuration screen; disabled Muse waits until you enable it and open its model picker, waits only when
 a model picker needs its result, and reuses results during navigation. Failed
 discovery displays an error and keeps the client default and custom model choices
 available; it supplies no model suggestions. Scripted answers do not trigger
@@ -236,9 +250,10 @@ that a custom model or alias is invalid.
 Dispatch options obtain fresh lists on each explicit request, with provider
 version checks also concurrent. Launch, sync, and dispatch start/continue do not
 query models. Model defaults are delegated to the harness, never hard-coded by
-Agent Layer. Antigravity suggestions use native model IDs; display names are
-not duplicated as separate choices. Discovery may create the normal repo-local `.agy` and `.grok-config` directories
-when absent; it does not sync configuration or create dispatch runs.
+Agent Layer. The Antigravity wizard and model checker use display names accepted
+by project configuration; dispatch override suggestions retain native CLI IDs. Discovery may create the normal repo-local `.agy` and `.grok-config` directories
+when absent, and an empty owner-only `.codex` home when `agents.codex.local_config_dir = true`
+selects it; it does not sync configuration or create dispatch runs.
 
 **Reasoning effort**
 
@@ -250,10 +265,17 @@ when absent; it does not sync configuration or create dispatch runs.
 
 **Repo-local isolation**
 
-- Codex supports `local_config_dir` (boolean, default `false`). When `true`, `al codex`, Codex dispatch, and `al vscode` set `CODEX_HOME=<repo>/.codex` for per-repo auth, sessions, logs, and runtime state. When absent or false, Agent Layer preserves any inherited `CODEX_HOME`.
+- Codex supports `local_config_dir` (boolean, default `false`). When `true`, `al codex`, Codex dispatch, and `al vscode` with `agents.vscode` enabled set `CODEX_HOME=<repo>/.codex` for per-repo auth, sessions, logs, and runtime state. When absent or false, Agent Layer clears inherited values selecting this repo’s `.codex` and preserves other homes, making relative values absolute from the caller’s directory.
 - Claude also supports `local_config_dir` (boolean, default `false`). When `true`, `al claude` sets `CLAUDE_CONFIG_DIR` to a repo-local directory for per-repo settings, caches, and `/login` credentials. On macOS, Claude Code keys its Keychain entry to that directory and falls back to `.credentials.json` there if the Keychain write fails; Linux and Windows use `.credentials.json` under the directory. Other authentication modes may use external credential sources. See [Claude Code authentication](https://code.claude.com/docs/en/authentication).
 - For `al vscode`, `CLAUDE_CONFIG_DIR` is set only when both `local_config_dir` is `true` and `agents.claude_vscode` is enabled. Otherwise `al vscode` clears only stale repo-local values and preserves user-defined non-repo values.
+- With Codex local config enabled and `agents.vscode` disabled, `al vscode` preserves inherited `CODEX_HOME`, making relative values absolute without injecting a home. If the inherited value selects the project home, Agent Layer creates that directory with owner-only permissions when missing; foreign homes are not created.
 - When Grok is enabled, `al grok`, Grok dispatch, and `al vscode` always set `GROK_HOME=<repo>/.grok-config` so user credentials stay out of the project `.grok/` directory that Agent Layer writes.
+
+Relative `CODEX_HOME` and `CLAUDE_CONFIG_DIR` overrides resolve from the directory where `al` runs, following symlinks before `..`, even when local config is disabled or VS Code changes directory to the repo root. Home-name shorthand such as `.codex/`, `.//.codex`, and `.claude-config/.` falls back to the repo home from subfolders only when the caller-relative entry is absent. Dot segments and repeated/trailing separators are allowed; `..` or any other component always resolves physically. An existing entry remains selected. Relative overrides selecting the project home use the same `<repo>/<home>` spelling as the default, including when the repo root is a symlink. Absolute overrides retain their spelling. Interactive launch, dispatch, and discovery preserve overrides elsewhere; the enabled VS Code integrations with local config enabled select the repo homes.
+
+Home comparisons recognize root symlink aliases even before the home exists. Case-only aliases match only when existing filesystem objects establish identity; a case-only spelling of a missing home leaf is unsupported until the home exists. New `.codex` homes use `0700`; existing `.codex` modes are preserved. Sync does not create `.claude-config` (Claude owns it), and `.claude`/`.grok` project directories are separate from credential homes.
+
+HerdR captures the effective absolute provider home for Codex, Claude, and Grok before handoff and includes it in the recovery command. Recovery keeps that home across working-directory changes; an unset override remains unset. Older launch records without a home retain their previous recovery behavior until relaunched.
 
 **Grok memory, permissions, and sandbox**
 
@@ -523,6 +545,8 @@ The `al` CLI syncs repo-local configuration and launches your chosen client. Thi
 
 The command set is intentionally small. Most of the time you only need one rhythm: `al init` once, `al <client>` every day, `al doctor` when something feels off.
 
+The first interrupt (Ctrl-C) stops `al sync`, `al wizard`, `al upgrade rollback`, and `al doctor` catalog inspection while they wait for the project lock, and stops the `al init` wizard prompt and skill or instruction confirmations without waiting for more input; an answer already typed ahead is not applied. Agent Layer refuses a FIFO or other special file, including a symlink to one, where it reads a project document, wizard profile or answers, native client config, upgrade snapshot, or dispatch metadata, instead of blocking on it. Symlinks to regular files still work for project documents, wizard inputs, upgrade snapshots, dispatch metadata, `.codex/config.toml`, `.grok-config/trusted_folders.toml`, and `.vscode/settings.json`. `al sync` refuses any symlink at the Antigravity and Muse settings files, `.grok/config.toml`, and the Grok chime hook, even one to a regular file. Muse approval-policy writes also refuse symlinks; an empty-command sync may inspect a regular target read-only and succeed when this workspace owns no rules there.
+
 ### Command map
 
 | Command | Purpose |
@@ -630,12 +654,12 @@ In non-interactive environments, the wizard is skipped.
 - Runs `al sync` automatically after a successful upgrade so retired projection paths and freshly-introduced templates are reconciled (sync warnings print on stderr; sync failures are wrapped and suppress the success banner)
 - In the default interactive flow, prompts about unknown files under `.agent-layer/` and `docs/agent-layer/` and only deletes them if you explicitly approve
 - Before deletion prompts, offers to add unknown paths to the repo-local `.agent-layer/upgrade-keep-list` (`.agent-layer/tmp` is listed last and unchecked); selected paths are omitted from future upgrade prompts and plans
-- In non-interactive or explicit-category apply (e.g., `--yes --apply-managed-updates`), requires the separate `--apply-deletions` flag before unknown files outside `.agent-layer/tmp/` are eligible for deletion
-- **Treats `.agent-layer/tmp/` as protected ephemeral storage:** files under that directory are never deleted by `--apply-deletions`, never bulk-deleted by the interactive "delete all unknowns?" prompt, and never restored by rollback. Tmp deletion requires either an interactive double-confirm or the dedicated `--apply-tmp-deletions` flag (in addition to `--yes`). See [Ephemeral artifacts under .agent-layer/tmp/](#ephemeral-artifacts-under-agent-layertmp)
+- In non-interactive or explicit-category apply (e.g., `--yes --apply-managed-updates`), requires the separate `--apply-deletions` flag before unknown files outside local storage and legacy `.agent-layer/tmp/` are eligible for deletion
+- **Protects existing files in legacy `.agent-layer/tmp/`:** files under that directory are never deleted by `--apply-deletions`, never bulk-deleted by the interactive "delete all unknowns?" prompt, and never restored by rollback. Tmp deletion requires either an interactive double-confirm or the dedicated `--apply-tmp-deletions` flag (in addition to `--yes`). See [Local storage and legacy tmp](#ephemeral-artifacts-under-agent-layertmp)
 - Never overwrites `.agent-layer/config.toml` or `.agent-layer/.env`
 - Creates an automatic snapshot for managed upgrade targets and auto-rolls back if an upgrade step fails
 - Stores snapshots under `.agent-layer/state/upgrade-snapshots/`
-- **Snapshots exclude `.agent-layer/tmp/`** — ephemeral run artifacts there can total hundreds of MB and would balloon snapshot size with no rollback benefit
+- **Snapshots exclude local storage and legacy `.agent-layer/tmp/`**
 - Supports snapshot discovery and manual restore via `al upgrade rollback --list` and `al upgrade rollback <snapshot-id>`
 
 Use `--diff-lines N` to raise the per-file diff preview cap (default: 40 lines).
@@ -648,10 +672,10 @@ For a concise team/CI runbook, see [Upgrade checklist](./upgrade-checklist.mdx).
 | `--yes` | Run non-interactively. Requires at least one apply flag below. |
 | `--apply-managed-updates` | Apply managed template updates without prompts. |
 | `--apply-memory-updates` | Apply updates to memory files under `docs/agent-layer/`. |
-| `--apply-deletions` | Apply deletions of unknown files **outside** `.agent-layer/tmp/`. Has no effect on tmp content. |
-| `--apply-tmp-deletions` | Apply destructive deletion of files **under** `.agent-layer/tmp/`. Required (in addition to `--yes`) for any non-interactive tmp deletion. |
+| `--apply-deletions` | Apply deletions of unknown files outside the local storage directories and legacy `.agent-layer/tmp/`. |
+| `--apply-tmp-deletions` | Apply destructive deletion of files under legacy `.agent-layer/tmp/`. Required (in addition to `--yes`) for any non-interactive tmp deletion. |
 
-`--apply-deletions` and `--apply-tmp-deletions` are independent. Pass both to delete every unknown file non-interactively; pass either alone to scope deletions to one bucket.
+`--apply-deletions` and `--apply-tmp-deletions` are independent. Each flag selects its own deletion scope, subject to the keep list.
 
 ### Upgrade keep list
 
@@ -668,17 +692,26 @@ docs/agent-layer/TEAM.md
 
 A directory entry keeps its entire subtree. Entries are exact paths—wildcard characters have no special meaning—and paths outside `.agent-layer/` or `docs/agent-layer/` are rejected. Keeping a nested file does not keep sibling paths under the same parent. Missing entries remain in the file until you edit it; Agent Layer does not prune them. Kept paths are omitted from `al upgrade plan`, interactive deletion prompts, `--apply-deletions`, and `--apply-tmp-deletions`. The list does not affect managed-template overwrite decisions. Listing `.agent-layer/tmp` keeps the whole directory and skips the grouped tmp deletion prompt; individual files under tmp cannot be listed. Tmp deletion otherwise retains its separate protected cleanup flow.
 
-### Ephemeral artifacts under .agent-layer/tmp/
+### Local storage and legacy tmp {/* #ephemeral-artifacts-under-agent-layertmp */}
 
-`.agent-layer/tmp/` is the scratch directory for agent run artifacts (plans, reports, scratch dumps, intermediate logs). Contents are ephemeral by design — agents are instructed to delete artifacts when no longer needed, and Agent Layer tooling treats the directory as low-value, high-volume state.
+`al init` and `al upgrade` create the working, cache, and worktree directories. The Git ignore template covers all of the paths below. Upgrade deletion plans, snapshots, and rollback skip these directories.
 
-Because tmp can balloon to hundreds of MB across many runs, Agent Layer applies stricter rules than for other unknown files:
+{/* BEGIN GENERATED PATHS */}
 
-**Snapshots do not capture tmp.** When `al upgrade` creates a pre-upgrade snapshot under `.agent-layer/state/upgrade-snapshots/`, files under `.agent-layer/tmp/` are excluded. Snapshots stay small and a corrupted tmp file cannot make a snapshot unreadable.
+| Directory | Use |
+| --- | --- |
+| `.agent-layer/working/` | Plans, reports, handoffs, and evidence worth retaining |
+| `.agent-layer/cache/` | Regenerable downloads, build outputs, and disposable intermediate files |
+| `.agent-layer/worktrees/` | Task worktrees created with Git and import-conflict workspaces |
+| `.agent-layer/state/runs/` | Machine-managed launch and dispatch records |
 
-**Rollback does not restore tmp.** `al upgrade rollback <snapshot-id>` will not recreate any tmp file the user deleted during the upgrade. If you need to preserve a specific in-progress agent artifact, copy it out of `.agent-layer/tmp/` before running `al upgrade`.
+{/* END GENERATED PATHS */}
 
-**Interactive deletion requires a destructive double-confirm.** When the upgrade prompt asks `Delete all N file(s) under .agent-layer/tmp/?`, the default is **no**. Answering `y` triggers a second confirmation: `DESTRUCTIVE: deleting .agent-layer/tmp/ permanently removes ephemeral agent run artifacts and may impact ongoing work. Are you absolutely sure?` — also defaulting to `no`. Both prompts must be answered yes to delete tmp content. The "delete all unknowns?" prompt at the top of the unknowns flow does NOT cover tmp; the grouped tmp prompt fires separately unless `.agent-layer/tmp` is listed in `.agent-layer/upgrade-keep-list`.
+Create task worktrees with `git worktree add -b <branch> <worktree-path>` and remove them with `git worktree remove`. Native harness-managed worktrees follow the harness's configured location.
+
+Existing files remain in legacy `.agent-layer/tmp/`. Agent Layer can still read old run records and resolve old import conflict workspaces in place. Use Git to move an existing linked worktree if you choose to relocate it. Rollback skips legacy tmp, and snapshots cannot recover files removed through legacy cleanup.
+
+**Interactive deletion requires a destructive double-confirm.** When the upgrade prompt asks `Delete all N file(s) under .agent-layer/tmp/?`, the default is **no**. Answering `y` triggers a second confirmation: `DESTRUCTIVE: deleting legacy .agent-layer/tmp/ can permanently remove retained work, run records, and Git worktrees. Are you absolutely sure?` — also defaulting to `no`. Both prompts must be answered yes to delete tmp content. The "delete all unknowns?" prompt at the top of the unknowns flow does NOT cover tmp; the grouped tmp prompt fires separately unless `.agent-layer/tmp` is listed in `.agent-layer/upgrade-keep-list`.
 
 **Non-interactive deletion requires a separate flag.** `al upgrade --yes --apply-deletions` will delete other unknowns but **leaves tmp untouched** and prints `Info: skipping deletions under .agent-layer/tmp/ (pass --apply-tmp-deletions to include them; this is destructive and may impact ongoing agent work)`. To wipe tmp non-interactively, pass `--apply-tmp-deletions` explicitly:
 
@@ -686,7 +719,7 @@ Because tmp can balloon to hundreds of MB across many runs, Agent Layer applies 
 al upgrade --yes --apply-deletions --apply-tmp-deletions
 ```
 
-Use this only when you are sure no agent run artifacts you care about live under `.agent-layer/tmp/`.
+Check for retained files, runs, and registered worktrees before using legacy cleanup.
 
 ### Upgrade rollback
 
@@ -696,7 +729,7 @@ Use this only when you are sure no agent run artifacts you care about live under
 - Snapshot IDs are the `.json` filename stems in `.agent-layer/state/upgrade-snapshots/`
 - Only snapshots in `applied` status are rollback-eligible
 - Rollback fails loudly when a snapshot is missing, malformed, or non-rollbackable
-- Rollback does **not** restore `.agent-layer/tmp/`. Snapshots intentionally exclude tmp content; if you need to keep in-progress agent artifacts, copy them out of `.agent-layer/tmp/` before upgrading.
+- Local storage stays in place during rollback. Files removed through legacy tmp cleanup are outside snapshot recovery.
 
 ### Upgrade prefetch
 
@@ -714,7 +747,7 @@ Use this when `.agent-layer/gitignore.block` is invalid (for example it accident
 
 ### Upgrade plan
 
-`al upgrade plan` is a read-only upgrade preview. It does not write files.
+`al upgrade plan` is a read-only upgrade preview. It does not write files. It enforces the 1.0.0 supported-source floor before printing a plan; a project still pinned below v1.0.0 is refused with the exact temporary-prefix v1.0.0 commands. It lists the unmodified shipped copies `al upgrade` would convert to Git imports, and refuses state it cannot convert (pre-1.0 configuration, adoption-v2 recovery evidence, unconfigured local instructions) with repair guidance.
 
 It compares your repository state against templates embedded in the currently running `al` binary (not an older repo-pinned binary).
 
@@ -723,7 +756,7 @@ Use it before `al upgrade` to understand what would change:
 - Template additions
 - Template updates
 - Template renames (heuristic)
-- Template removals/orphans and unknown files and directories under `.agent-layer/` and `docs/agent-layer/` that `--apply-deletions` would delete, excluding `.agent-layer/tmp/` and paths listed in `.agent-layer/upgrade-keep-list`
+- Template removals/orphans and unknown files and directories under `.agent-layer/` and `docs/agent-layer/` that `--apply-deletions` would delete, excluding local storage, legacy `.agent-layer/tmp/`, and paths listed in `.agent-layer/upgrade-keep-list`
 - Config key migrations (when migration manifests are present)
 - Pin version change (`current -> target`)
 - Readiness checks (for example unresolved placeholders, process-env vs `.env` collisions, ignored empty `.env` assignments, path-expansion anomalies, stale VS Code `--no-sync` outputs, floating dependency specs, and stale disabled-agent artifacts)
@@ -770,9 +803,9 @@ Use it when you want to get to a safe, working configuration quickly, or when yo
 - Catalog skill directories under `.agent-layer/skills/` (selected rows are added or repaired; deselected catalog-managed rows are removed)
 - Missing statusline source files when a status line is enabled
 
-Instruction selection adds missing imports only. Trusted adoption of `00_rules.md` and `01_memory.md` preserves local bytes, permissions and ordering, using the fetched upstream file as the base for later pulls. Memory docs are seeded only when missing. Use `al instructions pull` for instruction updates and `al upgrade` for bundled operator-skill templates. None preserves existing instructions.
+Instruction selection adds missing imports only. The wizard does not adopt `00_rules.md` or `01_memory.md`. When an unmodified shipped copy has its own `[[instructions.local]]` block, run `al upgrade`: interactive upgrades ask first (default yes), `--yes` with the existing apply flags accepts, and the copy becomes the `instructions/rules.md` or `instructions/memory.md` import with the same order. Declining keeps the files as local content. To keep a customized file, rename it and its selector. Only a project still pinned below v1.0.0 uses the temporary-prefix v1.0.0 commands that `al upgrade` prints. Accepted wizard/profile changes still establish explicit orders for supported local instructions. Memory docs are seeded only when missing. Use `al instructions pull` for instruction updates and `al upgrade` for bundled operator-skill templates. None preserves existing instructions.
 
-The wizard rewrites `config.toml` in a fixed preferred section order and creates backups in `.agent-layer/state/wizard-backups/` before modifying `.agent-layer/config.toml` or `.agent-layer/.env`. Inline comments on modified lines may be moved to leading comments or removed; the original formatting is preserved in the backup files. After a successful upgrade and sync, `al upgrade` moves older backups from `.agent-layer/` into this directory, retaining conflicts with numbered `.legacy-N` suffixes.
+The wizard rewrites `config.toml` in a fixed preferred section order and creates backups in `.agent-layer/state/wizard-backups/` before modifying `.agent-layer/config.toml` or `.agent-layer/.env`. An apply that leaves a file unchanged keeps that file's previous backup. An apply that fails before completing its config and `.env` writes restores the previous backups of files it left unchanged. Backup operations refuse a symlinked `.agent-layer/`, `state/`, or `wizard-backups/` directory, and a backup entry that is not a regular file. Inline comments on modified lines may be moved to leading comments or removed; the original formatting is preserved in the backup files. After a successful upgrade and sync, `al upgrade` moves older backups from `.agent-layer/` into this directory, retaining conflicts with numbered `.legacy-N` suffixes.
 
 Additional modes:
 
@@ -903,6 +936,10 @@ If you need to use Agent Layer flags as well, place `--` before the client argum
 - `code` is missing on `PATH`
 - `.vscode/settings.json` has a malformed managed block marker state
 
+Only complete marker comment lines directly in the root settings object count as the managed block; marker text in values, block comments, header comments, and nested profiles is ignored.
+
+`al vscode` opens the project (`.`) unless you pass a file, folder, workspace, or stdin (`-`) target. Separate values of `--user-data-dir`, `--extensions-dir`, `--profile`, and `--locale` are not targets, so `al vscode -- --profile "Web Development"` still opens the project.
+
 Examples:
 
 ```bash
@@ -950,7 +987,13 @@ for the complete lifecycle, MCP interface, timeout behavior, and configuration.
 
 ### Benchmark runner
 
-DeltaSelect exports a content-addressed `selection.json`. Use the CLI scaffolder to create a self-contained study with a benchmark-safe provider config and snapshots of the current instructions and projected skills. Then validate the complete study before authorizing provider calls:
+Benchmark execution requires the optional `al-benchmark` companion on `PATH`; `al benchmark` forwards its arguments to it. Use Go 1.27.4 or later for the release toolchain's security fixes. Run `go install github.com/conn-castle/agent-layer/cmd/al-benchmark@vX.Y.Z` with the release tag shown by `al --version` in your project, and add Go's bin directory to `PATH`. The core CLI updater does not update the companion; handoff rejects a companion whose version differs from the active core CLI, including a repository-selected release. Existing studies, receipts, reports, and recovery evidence need no migration. Installing the companion pulls no Docker images; actual selected-task readiness and execution still depend on the upstream ECR registry. Core releases do not require ECR access.
+
+DeltaSelect exports a content-addressed `selection.json`. Use the CLI scaffolder to create a self-contained study with a benchmark-safe provider config and snapshots of the current instructions and projected skills. Then validate the complete study before authorizing provider calls.
+
+:::caution[Resuming a study across versions]
+Agent Layer v1.4.0 updated the submission adapter and added the provider client version to benchmark arm identities. Running a study from an earlier release can start paid calls for cells you already completed, including bare arms. For a compatible historical report or an evidence-backed terminal test timeout, use the existing `--recover-only` flag to work without paid calls. Eligible verifier replay requires the original study inputs and runtime, including the matching companion version if the study used one.
+:::
 
 ```bash
 al benchmark init selection.json --directory benchmark-study
@@ -965,7 +1008,7 @@ Initialization fetches and validates all seven exact development skill trees fro
 
 The study manifest is the reproducibility boundary. Its `selection` points to the exported DeltaSelect JSON, and each `[[experiments]]` entry declares a name, model, reasoning level, and any treatment inputs such as config, instructions, or skills. Every referenced path must be relative to and remain inside the directory containing `study.toml`.
 
-`--dry-run` validates the selection and study, computes cached and missing cells, and performs dependency, environment, and provider-authentication preflight without inference calls. A normal run authorizes paid provider calls for all missing cells. Completed cells are immutable and reusable, so an interrupted study resumes instead of rerunning finished work.
+`--dry-run` validates the selection and study, computes cached and missing cells, and performs dependency, environment, and provider-authentication preflight without inference calls. A normal run authorizes paid provider calls for all missing cells. Completed cells are immutable and reusable when the arm identity matches. Recovery-only mode writes a report when every cell is complete. If it finds neither an evidence-backed terminal test timeout nor a compatible completed study, it stops with a recovery error. See the [benchmark recovery guide](https://github.com/conn-castle/agent-layer/blob/main/docs/BENCHMARK.md#advanced-controls).
 
 The runner writes content-addressed evidence plus `report.json` and `report.html` under `.agent-layer/state/benchmarks/deepswe/studies/`. Reports compare score, observed cost, workflow conformance, and statistical evidence for the fixed selected task set; they do not claim that the subset represents every task in DeepSWE.
 
@@ -1038,7 +1081,7 @@ edits survive an update. A change on one side applies cleanly; incompatible
 changes to the same path, delete/modify cases, non-text files changed on both
 sides, and a file on one side where the other side has a same-named directory
 are reported as conflicts and fail only that skill. Every conflict
-leaves a Git workspace under `.agent-layer/tmp/skill-conflicts/<name>/` with
+leaves a Git workspace in the `skill-conflicts/<name>/` subdirectory of the worktrees directory with
 `base`, `local`, and `upstream` branches. Finish the merge with ordinary git
 commands, `git add` the result, and run `al skills resolve <name>`. If that
 workspace is stale or unreadable, Agent Layer will not replace it; move or
@@ -1188,6 +1231,7 @@ Use it to check whether your config is valid, your secrets are present, and your
 **Timeouts and network**
 
 - `al doctor` waits up to 30 seconds per enabled MCP server before timing out.
+- Before returning, including on interrupt or timeout, `al doctor` stops each stdio MCP server it started and any child processes that remain in its process group. A server still running five seconds after end of input receives SIGTERM, and its process group is stopped five seconds after that.
 - It uses network access for MCP servers and update checks. Set `AL_NO_NETWORK=1` to disable update checks and pinned downloads.
 
 ### Completion

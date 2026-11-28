@@ -3,6 +3,31 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## v1.5.0 - 2026-11-28
+
+### Added
+- Attach conversation-scoped stdio MCP servers to any of the five dispatch providers with repeatable `al dispatch start --mcp-config <path>` flags. Continuations reattach the same servers from private storage (#563).
+- Reserve the next turn with `al dispatch reserve --continue <handle>` and launch it at most once with `al dispatch continue --reservation <invocation-id>`. Retrying a claimed reservation cannot launch a duplicate turn (#565).
+- `al dispatch quota` reports current subscription usage and available model admission information for Codex, Claude, Antigravity, Grok, and Muse using the project's selected sign-ins (#575).
+- Tighten the nested dispatch depth for a conversation and its descendants with `al dispatch start --max-depth <N>` or MCP `dispatch_start` with `max_depth`. Requested and inherited caps persist through continuations, and the effective cap propagates across repositories. At the cap, mutating dispatch commands fail with exit 75 and read-only commands remain available (#576).
+
+### Changed
+- Antigravity and Grok dispatch now use the providers' ACP stdio interfaces to start and resume conversations (#566).
+- `needs review` for benchmark users who resume existing studies. The shared Pier adapter update and the new Antigravity 1.5.18 and Grok 1.0.25 pins change the identity of every existing benchmark study and arm, including Codex and Claude. A normal `al benchmark run` can execute those cells again and incur provider charges. Use `--recover-only` to regenerate compatible completed reports or finalize evidence-backed terminal test timeouts without paid calls (#567).
+
+### Fixed
+- ACP dispatch fails promptly with sign-in guidance when the provider offers only interactive authentication (#571).
+- ACP session MCP startup accepts the first successful JSON-RPC round trip, tolerates method-not-found responses during version negotiation, and then relays raw stdio. This supports MCP `2026-07-28` discovery and removes the relay's frame-size limit after startup (#579).
+
+### Security
+- Update the transitive `golang.org/x/crypto` dependency to v0.59.0. The release preflight flagged the previous version for GO-2026-5932, GO-2026-6354, and GO-2026-6355.
+
+### Upgrade notes
+- `breaking/manual` for dispatch users with older provider CLIs. Dispatch rejects Antigravity below 1.5.1 and Grok below 1.0.25. Update each affected provider before upgrading Agent Layer. Live probes for this release used Antigravity 1.5.18 and Grok 1.0.25. `al doctor` also warns on Grok versions below 1.0.25.
+- Reconnect existing Agent Layer MCP servers after upgrading to load the new dispatch behavior.
+- `needs review` before downgrading Agent Layer. Use v1.5.0 or newer to read conversations that persist a depth cap or session-scoped MCP metadata. Older binaries with strict session decoders can reject those records.
+- `needs review` when upgrading across earlier release lines. For upgrades from before v1.3.0, review the Muse receipt guidance. For upgrades from before v1.2.0, move hand-added Antigravity grants into `.agent-layer/commands.allow` before upgrading. See the migration table in the upgrade guide.
+
 ## v1.4.0 - 2026-11-25
 
 ### Changed

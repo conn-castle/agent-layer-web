@@ -66,6 +66,8 @@ Start independent conversations for parallel work. When a completed specialist n
 - [How dispatch works](#how-dispatch-works)
 - [MCP tools](#mcp-tools)
 - [CLI commands](#cli-commands)
+- [Session-scoped MCP servers](#session-scoped-mcp-servers)
+- [Subscription quota](#subscription-quota)
 - [Conversation lifecycle](#conversation-lifecycle)
 - [Results and errors](#results-and-errors)
 - [Waiting and cancellation](#waiting-and-cancellation)
@@ -149,7 +151,7 @@ The server exposes seven Agent Dispatch tools:
 | `dispatch_inspect` | Observe invocation state and termination confirmation. |
 | `dispatch_output` | Read bounded final-answer or event text. |
 
-`dispatch_start` accepts an `agent`, optional `model`, `reasoning_effort`, `role`, and `skill`, plus exactly one of `prompt` or `prompt_file`. `role` is caller-defined workflow evidence retained on the run record; it does not change provider selection or prompt text. `dispatch_continue` accepts a handle and exactly one prompt source. Wait, cancel, inspect, and output accept exactly one of `handle` or `invocation_id`. An old invocation ID never follows a later continuation. Inspect does not return prompt text.
+`dispatch_start` accepts an `agent`, optional `model`, `reasoning_effort`, `role`, `skill`, and `max_depth`, plus exactly one of `prompt` or `prompt_file`. `role` is caller-defined workflow evidence retained on the run record; it does not change provider selection or prompt text. `max_depth` is an optional positive integer that tightens the nested dispatch depth cap for the conversation and its descendants. `dispatch_continue` accepts a handle and exactly one prompt source. Wait, cancel, inspect, and output accept exactly one of `handle` or `invocation_id`. An old invocation ID never follows a later continuation. Inspect does not return prompt text.
 
 The MCP server returns structured results and a serialized text fallback for clients that do not yet consume structured MCP output.
 
@@ -159,12 +161,17 @@ The CLI exposes the same backend for people and scripts:
 
 ```bash
 al dispatch options
+al dispatch quota --agent codex --agent grok
+al dispatch reserve [--continue <handle>]
 
 al dispatch start --agent codex \
   [--model <model>] \
   [--reasoning-effort <effort>] \
   [--role <role>] \
   [--skill <skill>] \
+  [--max-depth <N>] \
+  [--reservation <handle>] \
+  [--mcp-config <path>]... \
   (--prompt <text> | --prompt-file <path>)
 
 al dispatch wait <handle-or-invocation-id>
@@ -173,7 +180,7 @@ al dispatch inspect <handle-or-invocation-id>
 
 al dispatch output <handle-or-invocation-id> --artifact final_answer
 
-al dispatch continue <handle> \
+al dispatch continue [--reservation <invocation-id>] [<handle>] \
   (--prompt <text> | --prompt-file <path>)
 
 al dispatch cancel <handle-or-invocation-id>
@@ -183,7 +190,7 @@ al dispatch cancel <handle-or-invocation-id>
 
 `--prompt-file` avoids shell escaping and command-length limits for substantial prompts. Prompt sources are limited to 10 MiB, a named pipe is read until its writer closes, and interrupting the command (or ending the MCP request) before the prompt is read cancels the start or continuation without contacting the provider. `--skill` names a known user-managed or imported Agent Layer skill. Dispatch prepends the target's native skill invocation to the prompt—for example `$review` for Codex or `/review` for another target. The skill must already be projected for that target; run `al sync` if start reports it missing. `dispatch_continue` does not accept a skill.
 
-`continue` retains the conversation's provider, model, reasoning effort, and provider context. It accepts a new prompt only after the current invocation reaches a terminal state.
+`continue` retains the conversation's provider, model, reasoning effort, effective `max_depth` cap, and provider context. It accepts a new prompt only after the current invocation reaches a terminal state.
 
 Every successful CLI command writes exactly one JSON object to standard output. Diagnostics go to standard error.
 
@@ -197,18 +204,113 @@ al dispatch wait abc123
 # If the state is still running, wait again with the same handle.
 ```
 
-### Reserve a name before starting
+### Session-scoped MCP servers
 
-Programmatic callers can reserve a conversation name before launching an agent. Start it once, then use `wait` and `continue` for later steps. Stop retrying that name before the configured retention period ends. These commands are CLI only; agents using MCP use `dispatch_start`.
+Use repeatable `--mcp-config <path>` flags on `al dispatch start` to attach stdio MCP servers to a conversation with any dispatch provider. Each path names a JSON file containing an `mcpServers` object. Agent Layer stores the definitions privately and reattaches them on continuation. This flag is available through the CLI.
+
+Tools from explicitly attached servers run without interactive approval prompts in every `approvals.mode`. Attach only server definitions you trust. See the [session MCP configuration and permission rules](https://github.com/conn-castle/agent-layer/blob/main/docs/AGENT-DISPATCH.md#session-scoped-mcp-servers).
+
+### Subscription quota
+
+`al dispatch quota` returns current subscription usage for Codex, Claude, Grok, Antigravity, and Muse. Run it from the target project to query the subscriptions its enabled dispatch agents would use. Use repeatable `--agent` flags to select project agents. The `subscription_quota.supported` field in `al dispatch options` describes reader availability independently of the selected login.
+
+```bash
+al dispatch quota --format summary
+al dispatch quota --format full
+al dispatch quota --format summary --agent codex --agent claude --timeout 8s --retries 1
+al dispatch quota \
+  --profile work=codex:/private/work/auth.json \
+  --profile personal=codex:/private/personal/auth.json \
+  --expect-account work=KNOWN_WORKSPACE_ID \
+  --model personal=gpt-5.5
+```
+
+The repeatable `--profile LABEL=AGENT:FILE` flag opens a caller-owned native credential file for a detached account. A profile-only query works outside an Agent Layer project. Combine `--agent` and `--profile` to query project agents alongside detached accounts. Labels are unique, case-sensitive, and at most 64 characters. Relative profile paths are resolved from the caller’s working directory.
+
+| Agent | Native credential file for `--profile` |
+| --- | --- |
+| Codex | `auth.json` or `secrets/codex_auth.age` in the intended Codex home. The vault requires the corresponding key in the current user's OS credential store. |
+| Claude | `.credentials.json` containing a `claudeAiOauth` subscription login. |
+| Grok | `auth.json` with a single first-party OAuth login. |
+| Antigravity | `antigravity-oauth-token` containing the consumer OAuth profile. |
+| Muse | A file-backed `muse/auth.json` from the native XDG configuration directory. Query the project agent for a macOS Keychain-backed login. |
+
+Use repeatable `--expect-account SELECTOR=ID` to require an account for each named agent or profile. A verified `subscription.id` works across projects and profile labels. You can also match these verified identifiers.
+
+| Agent | Other identifiers accepted by `--expect-account` |
+| --- | --- |
+| Codex | For personal subscriptions, ChatGPT account ID, user ID, or email. For shared workspaces, use `workspace ID/user ID` or `subscription.id`. |
+| Claude | `organization UUID/account UUID`. For a verified personal organization, the account UUID or email also works. |
+| Grok | Personal user or principal ID, or email when available. For a team subscription use `team ID/principal ID` or `subscription.id`. |
+| Antigravity | Google user ID or verified email. |
+| Muse | The email returned by the authenticated subscription endpoint. |
+
+Use repeatable `--model SELECTOR=MODEL` for a model from `al dispatch options` or a custom override. Configured and provider-reported models appear automatically. `models[].pools` names applicable pools and `coverage` indicates whether that mapping is `complete`, `partial`, or `unknown`. A pool with scope `all` covers the subscription's dispatch models. Scope `models` identifies specific model IDs or a documented family, `other_surface` covers a separate feature, and `unknown` indicates an unresolved association. A model-specific alternate credential can appear as `models[].auth_status`.
+
+The command emits one JSON object. `--format full` is the default and returns the complete telemetry fields below. `--format summary` uses the same provider reads and exit codes and returns a smaller JSON response for agent calls. Either format accepts `--json`.
+
+- `schema_version` is `1`. Consumers can ignore additional fields and use the result status to classify unfamiliar reasons.
+- `status` is `complete`, `partial`, or `no_readings`, based on the number of `ok` readings.
+- `results` has one result per selected account in selection order. `missing_readings` lists the `selector`, `agent`, `status`, and `reason` of each result whose status is other than `ok`. It is an empty array on a complete response.
+
+The summary adds `"format": "summary"` to the response. Each row includes its status, observation time, and known sign-in, retry, account check, and admission information. `highest_usage`, when available, identifies the window with the highest reported utilization across the account's quota pools, excluding disabled windows and pools for separate features. It includes the pool, scope, window, percent used, and reset time. Use the scope and the admission fields to interpret that reading. Summary model entries cover the configured model and models requested with `--model` and show their coverage and admission. Use full output for subscription identifiers, all pools and windows, the full model list, and supplemental diagnostics.
+
+Each full result contains:
+
+- `selector`, `agent`, `status`, and a machine-readable `reason` for a missing reading. Result statuses are `ok`, `non_subscription`, `unsupported`, `credentials_unavailable`, `login_expired`, `account_mismatch`, and `unavailable`. `account_check` reports whether an optional account expectation was met.
+- `reauth_required` is true when the login needs user action, false when a sign-in is unnecessary or a renewal credential has a known future expiration, and null when the need to sign in is unknown. `login_expired` indicates that a new sign-in is required, with reason `expired_credentials` or `revoked_credentials`. `credentials_unavailable` with reason `access_token_expired` means the access token has expired and the query has insufficient evidence to require a new sign-in. A generic authentication rejection has reason `credentials_rejected`.
+- `retryable` is true for a known transient reason a later identical invocation might recover from. `retries` counts additional attempts started by the quota retry policy for this selector, including supplemental reads. A reread after credential rotation does not itself increment `retries`. `retry_at` is an optional UTC timestamp from the governing HTTP `Retry-After` header when its future delay is within 24 hours.
+- `attempted_at` and nullable `observed_at` are absolute UTC timestamps. `observed_at` is the earliest successful primary quota read in that result. A successful response that omits utilization can still establish an observation and reports `no_usage`. `missing` lists unavailable supplemental components on results with utilization. Every invocation reads current provider state and retains no quota cache.
+- A nullable `subscription` with an opaque ID, verification flag, and provider tier when known. Use verified IDs to aggregate shared subscriptions. An unverified reading cannot satisfy an account expectation.
+- `pools` with a provider ID and an optional display `label`. `pools[].windows` contains nullable `used_percent`, `duration_seconds`, `resets_at`, and `starts_at`. A `fixed` window starts at its reset minus its duration when both are known. `rolling`, `not_started`, and `unknown` describe windows for which that formula does not apply or the provider does not establish the window type. A provider can explicitly mark a quota window `disabled`.
+- Nullable `blocked` and `lockout_clears_at` at agent, model, pool, and window level. The agent-level fields describe common subscription gates. Use the model fields for additional model-specific gates. The clear time is the latest reset of the known blockers and is null when any blocker has an unknown clear time. Providers can allow overage or credits even when included utilization reaches 100 percent. Codex can also supply a `block_reason` for ordinary exhaustion or a workspace billing restriction.
+
+| Exit | Status |
+| --- | --- |
+| `0` | `complete`. Every selected account has a valid utilization reading and satisfies any account expectation. |
+| `84` | `partial`. At least one valid reading and at least one missing reading. |
+| `85` | `no_readings`. No valid readings. |
+| `64`, `65` | Invalid arguments or invalid project configuration, respectively. |
+| `130`, `143` | Interrupted by SIGINT or SIGTERM, respectively. The JSON retains completed reads when possible. |
+
+The overall timeout defaults to 15 seconds and accepts durations up to one minute. A timed-out query can return partial results. Setting `AL_NO_NETWORK` in the effective launch environment disables quota network requests. Project queries include the project's `.agent-layer/.env` with the same precedence as dispatch. The query runs in the invoking Agent Layer binary so it can complete without fetching a pinned release.
+
+Use `--retries N` to allow up to `N` additional attempts per HTTP read. The default is three, and values from zero through five are accepted. Transient network failures, timeouts, and HTTP 408, 429, 500, 502, 503, and 504 can trigger retries. Retries use jittered backoff, respect `Retry-After` on HTTP 429 and 503, and share the overall timeout. A successful read, a response without usage, an authentication failure, or a malformed response does not trigger a network retry.
+
+Quota queries use first-party subscription endpoints and read credentials from the native stores. For a project login with a usable refresh grant and an expired or rejected access token, the query can run the installed provider's account or discovery command once. This sends no model prompt. The provider owns the refresh and can update its credential store. The query rereads the selected store and uses the replacement for quota calls. Allow at least 10 seconds of the timeout to remain when renewal starts so the provider can save its new credential. Quota processes sharing that store serialize their renewal attempts. Detached `--profile` files are read-only.
+
+Providers expose different levels of detail. Claude can report a counter without confirming turn admission, and Antigravity can report per-model utilization without a window duration or an admission decision. Grok reports included weekly usage for unified accounts and preserves uncertainty about paid admission when its billing response omits the necessary credit or spending controls. Explicit API billing returns `non_subscription`. Custom auth helpers, enterprise endpoints, and credential stores the reader cannot safely resolve return `unsupported`.
+
+On macOS, run the query as the desktop user who signed in to the native clients, with the login Keychain unlocked. If macOS asks whether to give the system `security` utility access to the item, choose **Allow** for that read. Use `--timeout 45s` if authorization prompts consume the time needed for renewal. Claude can read its Keychain entry. Codex can read `auth.json`, the direct Keychain login, or the encrypted `secrets/codex_auth.age` vault selected by `cli_auth_credentials_store` and `features.secret_auth_storage`. The vault's decryption key stays in the OS credential store and the query decrypts the login in memory. On Linux, Codex reads its Secret Service entry over D-Bus (matching `target=default` or a unique entry in the default collection). If a vault exists but its key cannot be read, the result reports `codex_vault_key_unavailable`. A vault whose encryption requires more than the query's scrypt work limit reports `codex_vault_work_factor_unsupported`.
+
+Muse reads its native `auth.json` to select the Meta login and resolves a Keychain reference on macOS. A file-backed login works with `TBH_CREDENTIAL_BACKEND=file`. Grok uses its native OAuth file and Antigravity uses its native credential file or Keychain entry. `muse_keychain_entry_unavailable` means the file references a Keychain login the query could not find in the current session.
+
+For the supported Codex release, an active `CODEX_API_KEY` conflicts with a forced ChatGPT login and reports `codex_login_method_conflict`.
+
+### Reserve before starting or continuing
+
+Programmatic callers can reserve a conversation name before starting an agent, or reserve the next invocation of an existing conversation before continuing it. Launch each reservation once, and stop retrying before the configured retention period ends. These commands are CLI only; agents using MCP use `dispatch_start` and `dispatch_continue`. `al dispatch options` advertises support under `"reservations": {"start": true, "continue": true}`.
 
 ```bash
 al dispatch reserve
 # {"handle":"small-blue-relay","invocation_id":"...","state":"reserved","termination_confirmed":false,"reservation_expires_at":"..."}
 
 al dispatch start --reservation <handle> --agent codex --prompt "Summarize docs/AGENT-DISPATCH.md"
+
+al dispatch wait <handle> --condition termination_confirmed
+# Proceed when the result has "state":"completed" and "condition_met":true.
+
+al dispatch reserve --continue <handle>
+# {"handle":"small-blue-relay","invocation_id":"22222222-...","state":"reserved","termination_confirmed":false,"reservation_expires_at":"..."}
+
+al dispatch continue --reservation <invocation-id> --prompt "Follow up on the summary"
 ```
 
-`reserve` creates the invocation with an Agent Layer generated three-word handle and ID and launches nothing. Pass the returned handle to `start --reservation`. The first start claims and launches it. Every later start of that retained reservation errors with guidance to inspect the invocation and continue only when available; it never launches again, even after the conversation is continued. A crash after claiming can leave a failed invocation without launching. `inspect`, `wait`, `output`, and `cancel` accept the reserved handle or ID. A bounded `wait` that ends before the reservation starts returns `reserved` instead of `running`. Cancelling an unstarted reservation retires it without launching, and `continue` rejects it. Unstarted reservations expire after `dispatch.reservation_expiry_days` (default 7). `start --reservation` exits 80 for an unknown reservation, 81 for an expired one, 82 when it already started, and 83 for a cancelled one. After retention removes a reservation, its name can be reused, so callers must stop retrying it. See [Reservations](https://github.com/conn-castle/agent-layer/blob/main/docs/AGENT-DISPATCH.md#reservations) for the full contract.
+`reserve` creates a start reservation with an Agent Layer generated three-word handle and ID and launches nothing. Pass the returned handle to `start --reservation`. `reserve --continue <handle>` checks continuation eligibility and creates a continuation reservation for an existing conversation, returning any existing unexpired pending continuation reservation idempotently. Pass its `invocation_id` to `continue --reservation` (optionally alongside `<handle>`). While a continuation reservation is pending, handle-based `wait`, `inspect`, and `output` keep reporting the latest launched invocation, and competing `continue` calls are refused.
+
+A claimed reservation launches at most once. A crash after claiming resolves to a failed invocation once termination is provable. Another continuation requires a usable provider session ID or proof that the invocation failed before contacting the provider. Crashes between provider launch intent and process identity publication leave termination uncertain and the launch fenced, as in ordinary dispatch.
+
+`inspect`, `wait`, `output`, and `cancel` accept the reserved invocation ID (and for start reservations, its handle). A bounded `wait` that ends before launch returns `reserved`. Cancelling an unstarted reservation or letting it expire after `dispatch.reservation_expiry_days` (default 7) retires it without launching and lets the caller reserve the continuation again. At reservation lookup, exit 80 means unknown, 81 means expired, 82 means already claimed, and 83 means cancelled before launch. `start --reservation` reads the prompt before reservation lookup. `continue --reservation` can report exit 82 for a retained claim even if the original prompt file is gone. See the [full reservation contract](https://github.com/conn-castle/agent-layer/blob/main/docs/AGENT-DISPATCH.md#reservations).
 
 `wait` is bounded rather than “wait until finished.” The CLI returns in at most eight minutes, and the MCP tool returns after `dispatch.mcp_wait_timeout_minutes` (30 by default). If the state is `running`, call `wait` again. Waiting on an already-terminal invocation returns immediately.
 
@@ -220,7 +322,7 @@ An invocation has exactly one public state:
 running -> completed | failed | cancelled
 ```
 
-An invocation created by `al dispatch reserve` starts in `reserved`, then moves to `running` when `start --reservation` launches it, or to `cancelled` when it is cancelled or expires first. A reservation that never started cannot be continued.
+A start reservation moves from `reserved` to `running` when `start --reservation <handle>` launches it. A continuation reservation moves from `reserved` to `running` when `continue --reservation <invocation-id>` launches it. Cancelling or expiring either reservation before launch moves that invocation to `cancelled`. If it was a continuation reservation, the caller can still continue the conversation or reserve another invocation.
 
 Terminal states are immutable. Continuing a terminal conversation creates a new invocation in `running`; it does not rewrite the previous invocation.
 
@@ -318,7 +420,9 @@ mcp_tool_timeout_minutes = 40
 
 Records written by this version are not readable by older binaries that reject unknown run-record fields.
 
-Inside an already-dispatched conversation, prefer the client's built-in subagent for further delegation. A blocked nested start fails rather than queuing. `max_depth` counts the initial start, so the default of 3 permits that start and two nested starts.
+Inside an already-dispatched conversation, prefer the client's built-in subagent for further delegation. A blocked nested call fails rather than queuing. `max_depth` counts the initial start, so the default of 3 permits that start and two nested starts.
+
+Callers can tighten that ceiling per conversation with `--max-depth <N>` on `al dispatch start` (including `--reservation`) or `max_depth` on `dispatch_start`. The effective cap enforced on each operation is the minimum of the repository's `dispatch.max_depth`, any inherited parent cap, any persisted conversation cap, and the requested `max_depth`, so it can only tighten—never relax—configured or inherited limits. When an explicit cap is requested or inherited, it persists on the conversation record across every `continue` and propagates to descendants across repositories via `AL_DISPATCH_MAX_DEPTH`; omitting `--max-depth` with no inherited cap preserves existing repo-local `dispatch.max_depth` behavior. Tool and skill definitions remain fixed; once a worker is at or above its effective cap, all state-changing operations (`reserve`, `start`, `continue`, and `cancel` via CLI or MCP) fail immediately with exit 75 while read-only operations (`options`, `wait`, `inspect`, `output`, `quota`) remain allowed.
 
 Codex and Grok also receive the hard tool timeout as per-server `tool_timeout_sec`. Agent Layer does not set Claude Code's client-wide `MCP_TOOL_TIMEOUT`, because doing so would affect unrelated MCP servers. Antigravity has no per-server timeout key, so the Agent Layer server-side bound remains its recovery limit.
 

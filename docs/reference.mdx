@@ -562,13 +562,14 @@ The first interrupt (Ctrl-C) stops `al sync`, `al wizard`, `al upgrade rollback`
 | `al wizard` | Interactive configuration plus profile mode (`--profile`) and backup cleanup (`--cleanup-backups`). |
 | `al sync` | Regenerate client configs without launching a client. |
 | `al <client>` | Sync and launch a client (agy/claude/codex/copilot/grok/muse/vscode). |
-| `al dispatch options` | List dispatchable agents and their allowed overrides. |
-| `al dispatch reserve` | Create a named invocation that launches nothing until `al dispatch start --reservation` starts it once. |
+| `al dispatch options` | List dispatchable agents, allowed overrides, and subscription quota capability. |
+| `al dispatch quota` | Read current subscription utilization, reset timing, and lockout state as JSON. |
+| `al dispatch reserve [--continue <handle>]` | Create a reserved invocation that launches nothing until `start --reservation` or `continue --reservation` launches it once. |
 | `al dispatch start` | Start a headless conversation asynchronously and return its handle. |
 | `al dispatch wait <handle>` | Wait up to eight minutes; return `running` if work continues, otherwise return the terminal result. |
 | `al dispatch inspect <handle-or-invocation-id>` | Observe one invocation without waiting. |
 | `al dispatch output <handle-or-invocation-id>` | Read bounded final or partial output. |
-| `al dispatch continue <handle>` | Start another invocation in a terminal conversation. |
+| `al dispatch continue [--reservation <invocation-id>] [<handle>]` | Start another invocation in a terminal conversation. |
 | `al dispatch cancel <handle>` | Cancel a running invocation. |
 | `al benchmark init <selection.json>` | Create a self-contained benchmark study from a DeltaSelect selection. |
 | `al benchmark readiness` | Certify task environments without provider inference. |
@@ -960,6 +961,7 @@ and Copilot CLI can call the MCP tools but are not dispatch targets.
 
 ```bash
 al dispatch options
+al dispatch quota --agent codex --agent grok
 al dispatch start --agent codex --prompt-file prompt.md
 al dispatch wait <handle-or-invocation-id>
 al dispatch inspect <handle-or-invocation-id>
@@ -968,11 +970,23 @@ al dispatch continue <handle> --prompt "Review the revision."
 al dispatch cancel <handle-or-invocation-id>
 ```
 
-`options` reports available agents, configured defaults, and supported model
-and reasoning-effort overrides. `start` requires an agent and either `--prompt`
-or `--prompt-file`; model and reasoning effort are optional overrides. It
-returns a conversation handle immediately. `continue` inherits that
-conversation's resolved target configuration and returns immediately.
+`options` reports available agents, configured defaults, supported model
+and reasoning-effort overrides, and subscription quota support.
+`quota` queries enabled project agents or detached subscription profiles.
+See [subscription quota](./agent-dispatch.mdx#subscription-quota) for flags,
+JSON fields, and exit codes.
+
+`start` requires an agent and either `--prompt`
+or `--prompt-file`; `--model`, `--reasoning-effort`, `--role`, `--skill`, and
+`--max-depth` (positive integer, tighten-only nested dispatch depth cap) are
+optional. It returns a conversation handle immediately. `continue` inherits that
+conversation's resolved target configuration and any persisted explicit
+`max_depth` cap (omitting `--max-depth` with no inherited cap preserves
+repo-local `dispatch.max_depth` behavior) and returns immediately. Once a
+dispatched worker reaches its effective depth cap, state-changing dispatch
+operations (`reserve`, `start`, `continue`, `cancel` via CLI or MCP) fail
+immediately with exit 75 while read-only operations (`options`, `wait`,
+`inspect`, `output`, `quota`) remain allowed.
 `wait` blocks for up to eight minutes. If the invocation remains active, it
 returns `running` without changing that invocation; call `wait` again with the
 same handle. Completed output is stored atomically in the immutable Markdown
@@ -992,7 +1006,7 @@ Benchmark execution requires the optional `al-benchmark` companion on `PATH`; `a
 DeltaSelect exports a content-addressed `selection.json`. Use the CLI scaffolder to create a self-contained study with a benchmark-safe provider config and snapshots of the current instructions and projected skills. Then validate the complete study before authorizing provider calls.
 
 :::caution[Resuming a study across versions]
-Agent Layer v1.4.0 updated the submission adapter and added the provider client version to benchmark arm identities. Running a study from an earlier release can start paid calls for cells you already completed, including bare arms. For a compatible historical report or an evidence-backed terminal test timeout, use the existing `--recover-only` flag to work without paid calls. Eligible verifier replay requires the original study inputs and runtime, including the matching companion version if the study used one.
+Agent Layer v1.5.0 updated the shared Pier adapter and the pinned Antigravity and Grok clients. This changes benchmark study and arm identities for every provider. Running a study from an earlier release can start paid calls for cells you already completed, including bare arms. For a compatible historical report or an evidence-backed terminal test timeout, use `--recover-only` to work without paid calls. Eligible verifier replay requires the original study inputs and runtime, including the matching companion version if the study used one.
 :::
 
 ```bash

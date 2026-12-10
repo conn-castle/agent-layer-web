@@ -16,6 +16,7 @@ Agent Layer is explicit by design. It prefers failing fast over guessing, treats
 - [Configuration](#configuration)
 - [Environment variables](#environment-variables)
 - [CLI guide](#cli-guide)
+- [Linked Git worktrees](#linked-git-worktrees)
 - [Dispatch](#dispatch)
 - [Benchmark runner](#benchmark-runner)
 - [Skill import commands](#skill-import-commands)
@@ -177,6 +178,7 @@ Agent-specific passthrough keys in `agents.codex.agent_specific` or `agents.clau
 | `[approvals]` | auto-approval policy for commands and MCP tools |
 | `[dispatch]` | Agent Dispatch nesting depth (`max_depth`), session retention (`session_retention_days`), reservation expiry (`reservation_expiry_days`), and MCP timeouts (`mcp_wait_timeout_minutes`, `mcp_tool_timeout_minutes`) |
 | `[notifications]` | filtered, best-effort local completion chime (`chime`) |
+| `[statusline]` | project default for custom terminal status bars (`enabled`) |
 | `[agents.*]` | enablement and model selection per client |
 | `[[skills.imports]]` | Git-backed Agent Skill imports |
 | `[[mcp.servers]]` | external MCP server definitions |
@@ -193,6 +195,16 @@ Agent-specific passthrough keys in `agents.codex.agent_specific` or `agents.clau
 The handler chimes for a main Claude turn only when no continuation, background task, or scheduled wakeup remains; for Codex only on the initial stop where `stop_hook_active` is false; for Antigravity only when the client is fully idle after a normal, error-free model stop; and for Grok only on a main-session `end_turn` stop with no continuation, background task, or scheduled wakeup. Invalid event metadata stays silent. Hook or sound failures fail open so notifications cannot block or continue an agent. Grok folder trust is seeded into `.grok-config/trusted_folders.toml` so project hooks, MCP, and LSP load without `/hooks-trust`.
 
 Codex matching hooks run concurrently. Its first `Stop` can therefore chime before another hook requests continuation; later continuation stops are suppressed, but this project-shareable hook cannot guarantee exact semantic task completion. On macOS the handler uses `/usr/bin/afplay` with the system Blow sound. On Linux it uses `canberra-gtk-play --id=complete` when that command is available on `PATH`; Agent Layer bundles no sound asset, and a missing command fails open with a diagnostic. Other operating systems are unsupported.
+
+### Custom status bars
+
+Answer the custom status bar question in `al wizard`, or set `enabled = true` under `[statusline]` in `.agent-layer/config.toml`. Absent means disabled. A `statusline = true` or `statusline = false` under `[agents.claude]`, `[agents.codex]`, `[agents.antigravity]`, `[agents.grok]`, or `[agents.muse]` overrides the project setting for that agent, and the wizard leaves those values alone.
+
+- **Claude Code, Antigravity CLI, and Grok Build CLI** run one editable script, `.agent-layer/claude-statusline.sh`, which needs Bash and `jq`. Claude runs a copy at `.claude/claude-statusline.sh`. Antigravity runs it through `statusLine` in `.agy/antigravity-cli/settings.json`, and Grok through `[ui.status_line]` in `<repo>/.grok-config/config.toml` (Grok ignores this setting in project config).
+- **Codex CLI** reads its native `[tui]` `status_line` field list from `.agent-layer/codex-statusline.toml`.
+- **Muse Code** 1.4.0 or later gets Git branch and context usage in its built-in HUD: `al muse` passes `-c 'tui.hud={"branch":true,"context":true}'` for that launch.
+
+Your own native status line always wins: `statusLine` or `tui.status_line` in an agent's `agent_specific` settings, an Antigravity or Grok status line that does not run the shared script, a Muse HUD saved with `/hud`, or `tui.hud` passed to `al muse`. The wizard and interactive `al upgrade` create missing source files. An existing source is replaced only when you accept its diff during interactive upgrade. `al sync` fails with instructions when an enabled source is missing.
 
 ### Agents
 
@@ -228,7 +240,7 @@ Stale grants for deleted roots or roots with missing or mismatched receipts are 
 
 For Muse-enabled projects, `al doctor` reports owned rule/root counts and provable orphan roots with rule counts. If the current workspace’s receipt is missing or names another root or native policy directory, doctor warns that other workspaces’ Muse-enabled syncs may remove its grants and recommends running `al sync` here to rewrite the receipt. If ownership is uncertain because `.muse` or the receipt is symlinked, non-regular, unreadable, or malformed, doctor says the grants are kept but cleanup cannot be verified. It recommends making `.muse` a real directory and its receipt a regular file (or removing the bad receipt), then running `al sync` here. Doctor separately lists other roots whose ownership cannot be verified (unreadable, malformed or unclean receipts, symlinked roots, or symlinked or non-directory `.muse` paths); their grants are kept. Repair or remove that workspace’s receipt or bad `.muse`, then run `al sync` there. If the path is no longer a workspace (for example it is now a symlink), remove or rename that path so the next Muse-enabled sync can prune its grants. Non-directory roots such as regular files or FIFOs are provable orphans and are listed for pruning. Doctor also lists still-valid roots nested inside another owned root or under common locations for isolated checkouts (the working and worktrees directories, the project cache, legacy `.agent-layer/tmp/`, or the native worktree directories), including copies whose parent owns no rules. Lists are bounded and sorted, and inspection is read-only. These roots are not removed automatically; leave real nested projects alone. If a listed copy is disposable, delete it then run `al sync` in a Muse-enabled workspace using that native policy directory, or set `enabled = false` under `[agents.muse]` in the copy’s `.agent-layer/config.toml` and run `al sync` there.
 
-Non-YOLO runs keep native approvals and sandboxing, pass `--approval-mode untrusted --approval-judge off`, and never receive `--disable-approval`; only explicit `approvals.mode = "yolo"` receives `--yolo`. Headless dispatch remains available under every approval mode. A read-only `muse serve` observer checks the dispatch session through Muse's supported `approval/listPending` method; when an action requires human approval, Agent Layer fails the dispatch and verifies provider termination without an inactivity deadline or broader permissions. Muse's separate `request_user_input` tool is auto-cancelled in headless dispatch with `--user-input-auto-resolve`. Completion chime and statusline projection are unsupported because no sufficiently precise native completion-hook/statusline contract was established.
+Non-YOLO runs keep native approvals and sandboxing, pass `--approval-mode untrusted --approval-judge off`, and never receive `--disable-approval`; only explicit `approvals.mode = "yolo"` receives `--yolo`. Headless dispatch remains available under every approval mode. A read-only `muse serve` observer checks the dispatch session through Muse's supported `approval/listPending` method; when an action requires human approval, Agent Layer fails the dispatch and verifies provider termination without an inactivity deadline or broader permissions. Muse's separate `request_user_input` tool is auto-cancelled in headless dispatch with `--user-input-auto-resolve`. Completion chime projection is unsupported because no sufficiently precise native completion-hook contract was established.
 
 Each agent has an `enabled` flag and an optional `model` value. Omit `model` and `reasoning_effort` to use the client defaults.
 
@@ -312,6 +324,7 @@ Each `[[mcp.servers]]` entry must include:
 Optional fields:
 
 - `clients` to restrict which clients receive a server (valid values: `antigravity`, `claude`, `vscode`, `codex`, `copilot`, `grok`, `muse`; note that `claude_vscode` uses the `claude` client)
+- `os` to restrict a server to specific operating systems (valid values: `darwin` for macOS, `linux`). On other hosts, `al sync` leaves the server out of generated configs, and `al doctor` reports it as skipped without checking it or requiring its secrets.
 - `http_transport` (`sse` or `streamable`) for HTTP servers
 - `headers` for HTTP auth and metadata
 - `auth = "oauth"` for HTTP servers that authenticate through each client's OAuth session (for example, Figma's remote MCP); this tells `al doctor` not to attempt an unauthenticated tool-discovery request
@@ -526,7 +539,7 @@ AL_GITHUB_PERSONAL_ACCESS_TOKEN=your-token-here
 
 ### Built-in placeholder
 
-`${AL_REPO_ROOT}` is a built-in placeholder for the absolute repo root. Use it in MCP server command arguments or paths when you want runtime expansion.
+`${AL_REPO_ROOT}` is a built-in placeholder for the absolute active workspace root (the repository root in ordinary checkouts, or the linked Git worktree root — or monorepo project root inside that worktree — in linked worktrees). Use it in MCP server command arguments or paths when you want workspace-scoped expansion.
 
 Example:
 
@@ -538,6 +551,24 @@ transport = "stdio"
 command = "npx"
 args = ["-y", "@modelcontextprotocol/server-filesystem@2026.1.14", "${AL_REPO_ROOT}"]
 ```
+
+## Linked Git worktrees
+
+When invoked inside a linked Git worktree (`git worktree add`, nested under `.agent-layer/worktrees/` or located elsewhere), Agent Layer resolves two roots via `git` while ignoring inherited `GIT_DIR`, `GIT_WORK_TREE`, and `GIT_COMMON_DIR` overrides:
+
+- **Configuration root (`ConfigRoot`, main checkout):** owns `.agent-layer/` configuration (`config.toml`, `instructions/`, `skills/`, `commands.allow`, `gitignore.block`, `.env`, `al.version`), repo-local provider homes (`.claude-config/`, `.codex/`, `.agy/`, `.grok-config/`), durable state (`.agent-layer/state/`), and shared `.agent-layer/working/` & `.agent-layer/cache/`.
+- **Workspace root (`WorkspaceRoot`, linked worktree):** owns disposable generated workspace files (`AGENTS.md`, `.claude/CLAUDE.md`, `.github/copilot-instructions.md`, `.mcp.json`, `.claude/`, `.codex/` project layer, `.grok/`, `.muse/`, `.vscode/`, `.copilot/`, `.agents/`, `.gitignore`) with `${AL_REPO_ROOT}` bound to the worktree.
+
+Ordinary checkouts, subdirectories, submodules, and bare-repo worktrees continue to behave as standalone checkouts. Malformed or dangling linked-worktree `.git` gitfiles fail closed with zero writes. Version dispatch reads `<main>/.agent-layer/al.version` and requires `1.6.0` or newer on the main checkout.
+
+### Provider-specific linked-worktree behavior
+
+- **Codex (`al codex`, `al vscode`, dispatch):** `<worktree>/.codex/config.toml` (`0600`) and `<worktree>/.codex/rules/default.rules` serve as a disposable per-worktree project layer resolving `${AL_REPO_ROOT}` to the worktree without passing secrets on provider argv. When `agents.codex.local_config_dir = true` and Codex targets the main repo-local home, `CODEX_HOME` stays anchored to `<main>/.codex`, and `al sync` additively trusts both `<main>` and `<worktree>` in `<main>/.codex/config.toml` and refreshes `<main>/.codex/rules/default.rules` from `commands.allow` (so a revoked command does not stay approved through main's shared home) while preserving explicit foreign `CODEX_HOME` overrides. When using a user-level (`local_config_dir = false`) or explicit foreign `CODEX_HOME` whose `config.toml` does not trust the worktree (or its main checkout), `al sync`, `al doctor`, and `al codex` surface an actionable trust prerequisite, and headless `al dispatch start --agent codex` fails closed until that workspace is trusted in the selected `CODEX_HOME`.
+- **Antigravity (`al agy`, dispatch):** `<main>/.agy/` is shared across main and all worktrees. In linked worktrees (and in main while linked worktrees exist), stdio MCP servers referencing `${AL_REPO_ROOT}` are projected in `<main>/.agy/antigravity-cli/mcp_config.json` through a workspace-aware launcher (`al __mcp-exec`) that resolves the active workspace at runtime without writing secrets to the shared file or argv; ordinary repositories with no linked worktrees keep direct projections. HTTP MCP servers referencing `${AL_REPO_ROOT}` emit a sync and `al doctor` warning because shared HTTP URLs/headers resolve against main.
+- **Shared `.agent-layer/working/` and `.agent-layer/cache/`:** `al sync` creates non-replacing symlinks from missing or empty worktree `.agent-layer/working` and `.agent-layer/cache` directories to main so retained work survives `git worktree remove --force`. Pre-existing non-empty local worktree directories are preserved untouched and fail sync/launches with an actionable conflict until their contents are moved to main and the local directory is removed (and untracked if Git-tracked). Both `.agent-layer/gitignore.block` (`/.agent-layer/working`, `/.agent-layer/cache`) and `.agent-layer/.gitignore` (`/working`, `/cache`) omit trailing slashes so Git ignores both directories and symlinks. Pre-upgrade tracked-config repos emit a warning until you run `al upgrade` or `al upgrade repair-gitignore-block` in the main checkout.
+- **VS Code launchers:** `open-vscode.*` launchers are skipped in linked worktrees; run `al vscode` inside the worktree to open it with main's configured provider homes.
+- **Muse policy inspection:** `al doctor` and `musepolicy.Inspect` treat live linked worktrees (including monorepo project roots inside linked worktrees) as first-class workspaces rather than nested/throwaway copies; once a worktree is removed, the next Muse-enabled `al sync` prunes its orphaned command grants automatically.
+- **Notices and setup refusals:** `al sync`, `al doctor`, and launchers print a one-line notice naming the main checkout (and noting any inactive `<worktree>/.agent-layer/config.toml`), suppressed by `-q` or `warnings.noise_mode = "quiet"`. Mutating setup commands (`al init`, `al upgrade` apply/rollback/repair-gitignore-block, `al wizard`, and mutating `al skills` / `al instructions` subcommands) refuse cleanly in linked worktrees and direct you to the main checkout; read-only commands (`al doctor`, `al upgrade plan`, `al upgrade prefetch`, `al upgrade rollback --list`, `al skills status`/`diff`, `al instructions status`/`diff`) operate against the main checkout's configuration.
 
 ## CLI guide
 
@@ -790,7 +821,7 @@ Local files remain under `.agent-layer/instructions/`; imports and their genuine
 
 ### Wizard
 
-`al wizard` guides you through approvals, enabled agents, model selection, instruction files, skills, MCP servers, and warning thresholds.
+`al wizard` guides you through approvals, enabled agents, model selection, custom status bars, instruction files, skills, MCP servers, and warning thresholds.
 
 Use it when you want to get to a safe, working configuration quickly, or when you would rather answer questions than hand-edit TOML.
 
@@ -977,16 +1008,22 @@ See [subscription quota](./agent-dispatch.mdx#subscription-quota) for flags,
 JSON fields, and exit codes.
 
 `start` requires an agent and either `--prompt`
-or `--prompt-file`; `--model`, `--reasoning-effort`, `--role`, `--skill`, and
-`--max-depth` (positive integer, tighten-only nested dispatch depth cap) are
+or `--prompt-file`; `--model`, `--reasoning-effort`, `--role`, `--skill`,
+`--allow-skill` / `--no-skills` (session-scoped repository skill filtering),
+`--mcp-config`, and `--max-depth` (positive integer, tighten-only nested dispatch depth cap) are
 optional. It returns a conversation handle immediately. `continue` inherits that
-conversation's resolved target configuration and any persisted explicit
+conversation's resolved target configuration, session-scoped MCP servers,
+session-scoped skills, and any persisted explicit
 `max_depth` cap (omitting `--max-depth` with no inherited cap preserves
 repo-local `dispatch.max_depth` behavior) and returns immediately. Once a
 dispatched worker reaches its effective depth cap, state-changing dispatch
 operations (`reserve`, `start`, `continue`, `cancel` via CLI or MCP) fail
 immediately with exit 75 while read-only operations (`options`, `wait`,
-`inspect`, `output`, `quota`) remain allowed.
+`inspect`, `output`, `quota`) remain allowed. Reservation lookup and
+continuation-eligibility checks use dedicated exit codes: 80 (not found), 81
+(expired), 82 (already started), 83 (cancelled before launch), 86 (live start
+reservation never started), and 87 (provider acceptance unknown with no
+recorded provider session ID).
 `wait` blocks for up to eight minutes. If the invocation remains active, it
 returns `running` without changing that invocation; call `wait` again with the
 same handle. Completed output is stored atomically in the immutable Markdown

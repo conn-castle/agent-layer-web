@@ -559,6 +559,8 @@ When invoked inside a linked Git worktree (`git worktree add`, nested under `.ag
 - **Configuration root (`ConfigRoot`, main checkout):** owns `.agent-layer/` configuration (`config.toml`, `instructions/`, `skills/`, `commands.allow`, `gitignore.block`, `.env`, `al.version`), repo-local provider homes (`.claude-config/`, `.codex/`, `.agy/`, `.grok-config/`), durable state (`.agent-layer/state/`), and shared `.agent-layer/working/` & `.agent-layer/cache/`.
 - **Workspace root (`WorkspaceRoot`, linked worktree):** owns disposable generated workspace files (`AGENTS.md`, `.claude/CLAUDE.md`, `.github/copilot-instructions.md`, `.mcp.json`, `.claude/`, `.codex/` project layer, `.grok/`, `.muse/`, `.vscode/`, `.copilot/`, `.agents/`, `.gitignore`) with `${AL_REPO_ROOT}` bound to the worktree.
 
+- **Initial-only automatic sync:** In a linked Git worktree, client launches (`al <client>`) and `al dispatch` automatically run workspace sync once on first use (when the worktree does not yet have its canonical completion outputs: `.agent-layer/working` and `.agent-layer/cache` links to main and regular `AGENTS.md`). Once initially synced, subsequent client launches and dispatches skip full workspace sync so tracked `.gitignore` and workspace-root generated files are not rewritten mid-flight (subdirectory `al dispatch` still projects skills into its target subdirectory). If main's `.agent-layer/` inputs change later (config, approvals, skills, instructions, or `.agent-layer/gitignore.block`), subsequent launches and dispatches emit a non-fatal staleness warning (unless quiet) until you run explicit `al sync` inside that worktree. Main checkouts (`ConfigRoot == WorkspaceRoot`) keep their automatic sync on every launch and dispatch unchanged.
+
 Ordinary checkouts, subdirectories, submodules, and bare-repo worktrees continue to behave as standalone checkouts. Malformed or dangling linked-worktree `.git` gitfiles fail closed with zero writes. Version dispatch reads `<main>/.agent-layer/al.version` and requires `1.6.0` or newer on the main checkout.
 
 ### Provider-specific linked-worktree behavior
@@ -864,7 +866,7 @@ It is safe to re-run when you want to revisit settings.
 
 `al sync` regenerates client configs from `.agent-layer/` without launching a client.
 
-Think of sync as a build step. You can run it any time you want to refresh generated outputs without starting a client.
+Think of sync as a build step. You can run it any time you want to refresh generated outputs without starting a client. In a linked Git worktree, launches and `al dispatch` sync automatically only on first use; run `al sync` inside the worktree whenever you intentionally want to refresh its generated files and `.gitignore` from the main checkout.
 
 **What it does**
 
@@ -1038,7 +1040,7 @@ for the complete lifecycle, MCP interface, timeout behavior, and configuration.
 
 ### Benchmark runner
 
-Benchmark execution requires the optional `al-benchmark` companion on `PATH`; `al benchmark` forwards its arguments to it. Use Go 1.27.4 or later for the release toolchain's security fixes. Run `go install github.com/conn-castle/agent-layer/cmd/al-benchmark@vX.Y.Z` with the release tag shown by `al --version` in your project, and add Go's bin directory to `PATH`. The core CLI updater does not update the companion; handoff rejects a companion whose version differs from the active core CLI, including a repository-selected release. Existing studies, receipts, reports, and recovery evidence need no migration. Installing the companion pulls no Docker images; actual selected-task readiness and execution still depend on the upstream ECR registry. Core releases do not require ECR access.
+Benchmark execution requires the optional `al-benchmark` companion on `PATH`; `al benchmark` forwards its arguments to it. Use Go 1.27.5 or later for the release toolchain's security fixes. Run `go install github.com/conn-castle/agent-layer/cmd/al-benchmark@vX.Y.Z` with the release tag shown by `al --version` in your project, and add Go's bin directory to `PATH`. The core CLI updater does not update the companion; handoff rejects a companion whose version differs from the active core CLI, including a repository-selected release. Existing studies, receipts, reports, and recovery evidence need no migration. Installing the companion pulls no Docker images; actual selected-task readiness and execution still depend on the upstream ECR registry. Core releases do not require ECR access.
 
 DeltaSelect exports a content-addressed `selection.json`. Use the CLI scaffolder to create a self-contained study with a benchmark-safe provider config and snapshots of the current instructions and projected skills. Then validate the complete study before authorizing provider calls.
 

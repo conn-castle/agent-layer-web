@@ -595,7 +595,7 @@ The first interrupt (Ctrl-C) stops `al sync`, `al wizard`, `al upgrade rollback`
 | `al wizard` | Interactive configuration plus profile mode (`--profile`) and backup cleanup (`--cleanup-backups`). |
 | `al sync` | Regenerate client configs without launching a client. |
 | `al <client>` | Sync and launch a client (agy/claude/codex/copilot/grok/muse/vscode). |
-| `al dispatch options` | List dispatchable agents, allowed overrides, and subscription quota capability. |
+| `al dispatch options` | List dispatchable agents, allowed overrides, pricing coverage, and subscription quota capability. |
 | `al dispatch quota` | Read current subscription utilization, reset timing, and lockout state as JSON. |
 | `al dispatch reserve [--continue <handle>]` | Create a reserved invocation that launches nothing until `start --reservation` or `continue --reservation` launches it once. |
 | `al dispatch start` | Start a headless conversation asynchronously and return its handle. |
@@ -867,6 +867,8 @@ It is safe to re-run when you want to revisit settings.
 `al sync` regenerates client configs from `.agent-layer/` without launching a client.
 
 Think of sync as a build step. You can run it any time you want to refresh generated outputs without starting a client. In a linked Git worktree, launches and `al dispatch` sync automatically only on first use; run `al sync` inside the worktree whenever you want to refresh its generated files and apply the managed `.gitignore` block from the main checkout, even if Git already ignores every generated path.
+
+Use `al sync --if-unsynced` to initialize a linked worktree before writing to `.agent-layer/cache/`. The first sync creates the shared `cache` and `working` links and preserves `.gitignore` if Git already ignores the generated paths. Later runs check for problems and report warnings without refreshing workspace outputs. In the main checkout, the flag still runs a full sync. Non-fatal warnings go to stderr unless `-q` or `warnings.noise_mode = "quiet"` is set and leave the exit code at `0`. Hard errors still cause a nonzero exit.
 
 **What it does**
 

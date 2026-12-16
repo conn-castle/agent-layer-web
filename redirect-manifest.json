@@ -2358,5 +2358,49 @@
   {
     "from": "/docs/1.9.1/upgrades",
     "to": "/docs/upgrades"
+  },
+  {
+    "from": "/docs/1.9.2/",
+    "to": "/docs/"
+  },
+  {
+    "from": "/docs/1.9.2/agent-dispatch",
+    "to": "/docs/agent-dispatch"
+  },
+  {
+    "from": "/docs/1.9.2/concepts",
+    "to": "/docs/concepts"
+  },
+  {
+    "from": "/docs/1.9.2/getting-started",
+    "to": "/docs/getting-started"
+  },
+  {
+    "from": "/docs/1.9.2/reference",
+    "to": "/docs/reference"
+  },
+  {
+    "from": "/docs/1.9.2/skill-imports",
+    "to": "/docs/skill-imports"
+  },
+  {
+    "from": "/docs/1.9.2/skills",
+    "to": "/docs/skills"
+  },
+  {
+    "from": "/docs/1.9.2/skills-approach",
+    "to": "/docs/skills-approach"
+  },
+  {
+    "from": "/docs/1.9.2/troubleshooting",
+    "to": "/docs/troubleshooting"
+  },
+  {
+    "from": "/docs/1.9.2/upgrade-checklist",
+    "to": "/docs/upgrade-checklist"
+  },
+  {
+    "from": "/docs/1.9.2/upgrades",
+    "to": "/docs/upgrades"
   }
 ]

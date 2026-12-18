@@ -2228,6 +2228,50 @@
     "to": "/docs/upgrades"
   },
   {
+    "from": "/docs/1.6.0/",
+    "to": "/docs/"
+  },
+  {
+    "from": "/docs/1.6.0/agent-dispatch",
+    "to": "/docs/agent-dispatch"
+  },
+  {
+    "from": "/docs/1.6.0/concepts",
+    "to": "/docs/concepts"
+  },
+  {
+    "from": "/docs/1.6.0/getting-started",
+    "to": "/docs/getting-started"
+  },
+  {
+    "from": "/docs/1.6.0/reference",
+    "to": "/docs/reference"
+  },
+  {
+    "from": "/docs/1.6.0/skill-imports",
+    "to": "/docs/skill-imports"
+  },
+  {
+    "from": "/docs/1.6.0/skills",
+    "to": "/docs/skills"
+  },
+  {
+    "from": "/docs/1.6.0/skills-approach",
+    "to": "/docs/skills-approach"
+  },
+  {
+    "from": "/docs/1.6.0/troubleshooting",
+    "to": "/docs/troubleshooting"
+  },
+  {
+    "from": "/docs/1.6.0/upgrade-checklist",
+    "to": "/docs/upgrade-checklist"
+  },
+  {
+    "from": "/docs/1.6.0/upgrades",
+    "to": "/docs/upgrades"
+  },
+  {
     "from": "/docs/1.7.0/",
     "to": "/docs/"
   },
@@ -2445,6 +2489,138 @@
   },
   {
     "from": "/docs/1.9.3/upgrades",
+    "to": "/docs/upgrades"
+  },
+  {
+    "from": "/docs/1.9.4/",
+    "to": "/docs/"
+  },
+  {
+    "from": "/docs/1.9.4/agent-dispatch",
+    "to": "/docs/agent-dispatch"
+  },
+  {
+    "from": "/docs/1.9.4/concepts",
+    "to": "/docs/concepts"
+  },
+  {
+    "from": "/docs/1.9.4/getting-started",
+    "to": "/docs/getting-started"
+  },
+  {
+    "from": "/docs/1.9.4/reference",
+    "to": "/docs/reference"
+  },
+  {
+    "from": "/docs/1.9.4/skill-imports",
+    "to": "/docs/skill-imports"
+  },
+  {
+    "from": "/docs/1.9.4/skills",
+    "to": "/docs/skills"
+  },
+  {
+    "from": "/docs/1.9.4/skills-approach",
+    "to": "/docs/skills-approach"
+  },
+  {
+    "from": "/docs/1.9.4/troubleshooting",
+    "to": "/docs/troubleshooting"
+  },
+  {
+    "from": "/docs/1.9.4/upgrade-checklist",
+    "to": "/docs/upgrade-checklist"
+  },
+  {
+    "from": "/docs/1.9.4/upgrades",
+    "to": "/docs/upgrades"
+  },
+  {
+    "from": "/docs/1.9.5/",
+    "to": "/docs/"
+  },
+  {
+    "from": "/docs/1.9.5/agent-dispatch",
+    "to": "/docs/agent-dispatch"
+  },
+  {
+    "from": "/docs/1.9.5/concepts",
+    "to": "/docs/concepts"
+  },
+  {
+    "from": "/docs/1.9.5/getting-started",
+    "to": "/docs/getting-started"
+  },
+  {
+    "from": "/docs/1.9.5/reference",
+    "to": "/docs/reference"
+  },
+  {
+    "from": "/docs/1.9.5/skill-imports",
+    "to": "/docs/skill-imports"
+  },
+  {
+    "from": "/docs/1.9.5/skills",
+    "to": "/docs/skills"
+  },
+  {
+    "from": "/docs/1.9.5/skills-approach",
+    "to": "/docs/skills-approach"
+  },
+  {
+    "from": "/docs/1.9.5/troubleshooting",
+    "to": "/docs/troubleshooting"
+  },
+  {
+    "from": "/docs/1.9.5/upgrade-checklist",
+    "to": "/docs/upgrade-checklist"
+  },
+  {
+    "from": "/docs/1.9.5/upgrades",
+    "to": "/docs/upgrades"
+  },
+  {
+    "from": "/docs/1.9.6/",
+    "to": "/docs/"
+  },
+  {
+    "from": "/docs/1.9.6/agent-dispatch",
+    "to": "/docs/agent-dispatch"
+  },
+  {
+    "from": "/docs/1.9.6/concepts",
+    "to": "/docs/concepts"
+  },
+  {
+    "from": "/docs/1.9.6/getting-started",
+    "to": "/docs/getting-started"
+  },
+  {
+    "from": "/docs/1.9.6/reference",
+    "to": "/docs/reference"
+  },
+  {
+    "from": "/docs/1.9.6/skill-imports",
+    "to": "/docs/skill-imports"
+  },
+  {
+    "from": "/docs/1.9.6/skills",
+    "to": "/docs/skills"
+  },
+  {
+    "from": "/docs/1.9.6/skills-approach",
+    "to": "/docs/skills-approach"
+  },
+  {
+    "from": "/docs/1.9.6/troubleshooting",
+    "to": "/docs/troubleshooting"
+  },
+  {
+    "from": "/docs/1.9.6/upgrade-checklist",
+    "to": "/docs/upgrade-checklist"
+  },
+  {
+    "from": "/docs/1.9.6/upgrades",
     "to": "/docs/upgrades"
   }
 ]

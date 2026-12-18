@@ -160,7 +160,7 @@ The server exposes seven Agent Dispatch tools:
 | `dispatch_inspect` | Observe invocation state and termination confirmation. |
 | `dispatch_output` | Read bounded final-answer or event text. |
 
-`dispatch_start` accepts an `agent`, optional `model`, `reasoning_effort`, `role`, `skill`, `allowed_skills`, and `max_depth`, plus exactly one of `prompt` or `prompt_file`. `role` is caller-defined workflow evidence retained on the run record; it does not change provider selection or prompt text. `allowed_skills` optionally restricts which configured repository skills load for the conversation (omit for all configured repo skills, `[]` for none, or name specific skills). `max_depth` is an optional positive integer that tightens the nested dispatch depth cap for the conversation and its descendants. `dispatch_continue` accepts a handle and exactly one prompt source. Wait, cancel, inspect, and output accept exactly one of `handle` or `invocation_id`. An old invocation ID never follows a later continuation. Inspect does not return prompt text.
+`dispatch_start` accepts an `agent`, optional `model`, `reasoning_effort`, `role`, `skill`, `allowed_skills`, and `max_depth`, plus exactly one of `prompt` or `prompt_file`. `role` is caller-defined workflow evidence retained on the run record; it does not change provider selection or prompt text. `allowed_skills` optionally restricts which effective skills load for the conversation (omit for all effective skills, `[]` for none, or name specific skills). `max_depth` is an optional positive integer that tightens the nested dispatch depth cap for the conversation and its descendants. `dispatch_continue` accepts a handle and exactly one prompt source. Wait, cancel, inspect, and output accept exactly one of `handle` or `invocation_id`. An old invocation ID never follows a later continuation. Inspect does not return prompt text.
 
 The MCP server returns structured results and a serialized text fallback for clients that do not yet consume structured MCP output.
 
@@ -222,13 +222,15 @@ Tools from explicitly attached servers run without interactive approval prompts 
 
 ### Session-scoped skills
 
-Restrict which configured repository skills (`.agent-layer/skills/` and `.agent-layer/skills-imported/`) a conversation loads without modifying shared checkout skill directories:
+Run `al inspect` to list effective instructions and skills. For skill filters, use names from `al inspect --json` where `skills[].status` is `active`. Project skills shadow same-name User Config skills. User instructions precede project instructions, with separate ordering in each scope.
 
-- **Default (all repo skills):** omit `--allow-skill` / `--no-skills` on the CLI, or omit `allowed_skills` in MCP `dispatch_start`.
-- **No repo skills:** pass `--no-skills` on the CLI, or `"allowed_skills": []` in MCP. Non-colliding provider built-ins stay untouched; on Claude (`skillOverrides`) and Antigravity (`skills.json` `exclude`), which filter by bare skill name, excluding a repo skill that shares a built-in's exact name also suppresses that built-in.
-- **Specific repo skills:** pass repeatable `--allow-skill <name>` on the CLI (mutually exclusive with `--no-skills`), or `"allowed_skills": ["skill-a", "skill-b"]` in MCP.
+Restrict which effective skills a conversation loads without modifying shared checkout skill directories:
 
-`start` validates allowlisted names against configured repository skills before launch (and rejects `--skill <name>` if excluded by the session skill scope). The scope is persisted on the conversation and reused on every `continue` without rechecking skills removed later (if a previously allowlisted skill is later removed from repository config, any leftover stale projection stays disabled on `continue`), across all five dispatch providers (`codex`, `claude`, `muse`, `grok`, and `antigravity`), reported via `session_skills.supported` in `options`. See [session-scoped skills](https://github.com/conn-castle/agent-layer/blob/main/docs/AGENT-DISPATCH.md#session-scoped-skills).
+- **Default (all effective skills):** omit `--allow-skill` / `--no-skills` on the CLI, or omit `allowed_skills` in MCP `dispatch_start`.
+- **No configured skills:** pass `--no-skills` on the CLI, or `"allowed_skills": []` in MCP. Non-colliding provider built-ins stay untouched; on Claude (`skillOverrides`) and Antigravity (`skills.json` `exclude`), which filter by bare skill name, excluding a configured skill that shares a built-in's exact name also suppresses that built-in.
+- **Specific skills:** pass repeatable `--allow-skill <name>` on the CLI (mutually exclusive with `--no-skills`), or `"allowed_skills": ["skill-a", "skill-b"]` in MCP.
+
+`start` validates allowlisted names against effective skills before launch (and rejects `--skill <name>` if excluded by the session skill scope). The scope is persisted on the conversation and reused on every `continue` without rechecking skills removed later (if a previously allowlisted skill is later removed from the composed configuration, any leftover stale projection stays disabled on `continue`), across all five dispatch providers (`codex`, `claude`, `muse`, `grok`, and `antigravity`), reported via `session_skills.supported` in `options`. See [session-scoped skills](https://github.com/conn-castle/agent-layer/blob/main/docs/AGENT-DISPATCH.md#session-scoped-skills).
 
 ### Subscription quota
 
@@ -252,7 +254,7 @@ The repeatable `--profile LABEL=AGENT:FILE` flag opens a caller-owned native cre
 | Codex | `auth.json` or `secrets/codex_auth.age` in the intended Codex home. The vault requires the corresponding key in the current user's OS credential store. |
 | Claude | `.credentials.json` containing a `claudeAiOauth` subscription login. |
 | Grok | `auth.json` with a single first-party OAuth login. |
-| Antigravity | `antigravity-oauth-token` containing the consumer OAuth profile. |
+| Antigravity | `antigravity-oauth-token-unified` or legacy `antigravity-oauth-token` containing the consumer OAuth profile. |
 | Muse | A file-backed `muse/auth.json` from the native XDG configuration directory. Query the project agent for a macOS Keychain-backed login. |
 
 Use repeatable `--expect-account SELECTOR=ID` to require an account for each named agent or profile. A verified `subscription.id` works across projects and profile labels. You can also match these verified identifiers.
@@ -297,7 +299,7 @@ The overall timeout defaults to 15 seconds and accepts durations up to one minut
 
 Use `--retries N` to allow up to `N` additional attempts per HTTP read. The default is three, and values from zero through five are accepted. Transient network failures, timeouts, and HTTP 408, 429, 500, 502, 503, and 504 can trigger retries. Retries use jittered backoff, respect `Retry-After` on HTTP 429 and 503, and share the overall timeout. A successful read, a response without usage, an authentication failure, or a malformed response does not trigger a network retry.
 
-Quota queries use first-party subscription endpoints and read credentials from the native stores. For a project login with a usable refresh grant and an expired or rejected access token, the query can run the installed provider's account or discovery command once. This sends no model prompt. The provider owns the refresh and can update its credential store. The query rereads the selected store and uses the replacement for quota calls. Allow at least 10 seconds of the timeout to remain when renewal starts so the provider can save its new credential. Quota processes sharing that store serialize their renewal attempts. Detached `--profile` files are read-only.
+Quota queries use first-party subscription endpoints and read credentials from the native stores. For a project login with a usable refresh grant and an expired or rejected access token, the query can run the installed provider's account or discovery command once. This sends no model prompt. The provider owns the refresh and can update its credential store. The query rereads the selected store and uses the replacement for quota calls. When native renewal runs to completion and the provider confirms the login is expired or revoked (for example, by clearing or removing the stored login, reporting no account with `requiresOpenaiAuth` from Codex, or confirming expired or revoked credentials via `agy login --status`), the result reports `login_expired` with `reauth_required: true`. When renewal cannot complete conclusively (insufficient remaining timeout, timeout or cancellation, lock or missing-binary errors, or transient network or verification errors), `reauth_required` stays `null` (with `retryable: true` for transient cases) so healthy logins are not falsely blocked. Allow at least 10 seconds of the timeout to remain when renewal starts so the provider can save its new credential. Quota processes sharing that store serialize their renewal attempts. Detached `--profile` files are read-only.
 
 Providers expose different levels of detail. Claude can report a counter without confirming turn admission, and Antigravity can report per-model utilization without a window duration or an admission decision. Grok reports included weekly usage for unified accounts and preserves uncertainty about paid admission when its billing response omits the necessary credit or spending controls. Explicit API billing returns `non_subscription`. Custom auth helpers, enterprise endpoints, and credential stores the reader cannot safely resolve return `unsupported`.
 
@@ -360,7 +362,7 @@ Only one invocation can run for a conversation at a time. Concurrent continuatio
 
 When a dispatch conversation starts inside a linked Git worktree, the provider runs in that worktree (and uses main's shared provider homes and `.env` secrets) while durable dispatch state, run logs, and immutable Markdown results live in the main checkout's `.agent-layer/state/`.
 
-- **Initial-only workspace sync:** The first dispatch (or client launch) in a fresh linked worktree runs workspace sync once to create generated files and shared `.agent-layer/working` & `.agent-layer/cache` links. First-use sync leaves `.gitignore` untouched if Git already ignores every path sync will generate. If coverage is incomplete or Git cannot check it, sync applies the managed block from main. Subsequent `start` and `continue` invocations in an already-synced linked worktree skip full workspace sync so tracked `.gitignore` and workspace-root generated files are not rewritten mid-flight; config, approvals, skills, instructions, and `.agent-layer/gitignore.block` updates in main emit a non-fatal staleness warning (unless quiet) and wait for explicit `al sync` inside the worktree, which always applies the managed block from main. Read-only preflights and warnings, per-session MCP configs, `--allow-skill` / `--no-skills`, `--skill` validation, subdirectory skill projections (when dispatching from a subdirectory), and Codex trust checks continue to run as usual.
+- Linked worktrees run full sync on first use. Later launches and dispatches automatically refresh instruction shims and skill roots when User Config changes. Run `al sync` in the worktree to apply changes from the main checkout and refresh other generated files. Dispatch from a subdirectory reuses the canonical skill projections at the workspace root.
 - **Cross-checkout inspection and control:** `wait`, `inspect`, `output`, and `cancel` work from the main checkout or any other linked worktree, both while the originating worktree exists and after `git worktree remove --force`.
 - **Original-worktree continuation:** `continue` (including `continue --reservation`) from the main checkout or another worktree stays anchored to the original worktree and stored working directory. Agent Layer verifies that the originating linked worktree still exists and belongs to the main checkout and that the target working directory stays inside it; removing the worktree fails cleanly with `unavailable` (`exit 69`).
 
@@ -389,15 +391,18 @@ A completed wait returns an absolute path to the result:
 
 Each invocation has its own immutable Markdown result file. Agent Layer writes that file atomically before reporting `completed`. A completed invocation without a readable result is reported as an error rather than as a false success.
 
-A failed wait includes an actionable error:
+A failed wait includes an actionable error, and an optional structured `failure_kind` when the failure is deterministically classified:
 
 ```json
 {
   "handle": "abc123",
   "state": "failed",
-  "error": "Provider authentication failed"
+  "error": "Provider authentication failed",
+  "failure_kind": "auth_required"
 }
 ```
+
+`failure_kind` is `"auth_required"` only for structured, deterministic provider authentication failures (ACP JSON-RPC `-32000` or interactive-only auth negotiation, pre-launch fresh-login checks on Codex/Claude/Muse, or Claude's structured `"error": "authentication_failed"` event). It is persisted on the run record and returned identically by `wait`, `inspect`, `output` (when an output artifact is available), CLI JSON, and MCP tool responses. Non-authentication failures omit `failure_kind`.
 
 After `termination_confirmed=true`, check `resumable_session_confirmed` and `prompt_delivery` in the result or inspection. Continue a confirmed session normally. If the first prompt was `not_delivered`, you can retry with a new prompt on the same handle, for example after `al codex login`. With `unknown` or `delivered` and no confirmed session, continuation fails with exit 87 even after cancellation. MCP tool errors include `structuredContent.exit_code` and diagnostic text.
 
@@ -423,7 +428,7 @@ An MCP start or continue call acknowledges work that runs independently. If the 
 
 `dispatch_inspect` and `dispatch_output` are the supported evidence surfaces for a known invocation ID. Prefer the CLI when a human needs to retain the handle and invocation ID directly.
 
-Inspection returns state, activity timestamps, and termination confirmation without waiting for execution. Process identities and proof details remain private. Output accepts `final_answer` or `events`; events retain available partial answers, including failed or cancelled runs. Use `offset` with the returned `next_offset` to paginate, or `tail: true` to read late evidence. The CLI equivalents are `--offset` and `--tail`; they cannot be combined. Each page contains at most 64 KiB of UTF-8 text and reports byte positions (`offset`, `next_offset`, `size_bytes`), invocation state, and termination confirmation. Continue while `next_offset < size_bytes`, keeping the returned `invocation_id` and artifact; a handle can select a later invocation after continuation. Join page content before parsing JSONL records, which can span pages. Fetching another page does not require continuing the provider. Reaching the current end of live events does not establish completion; use wait or inspect for state. Captured failed-run text remains partial evidence; `final_answer` requires a completed invocation.
+Inspection returns state, activity timestamps, and termination confirmation without waiting for execution. Process identities and proof details remain private. Output accepts `final_answer` or `events`; events retain available partial answers, including failed or cancelled runs. Use `offset` with the returned `next_offset` to paginate, or `tail: true` to read late evidence. The CLI equivalents are `--offset` and `--tail`; they cannot be combined. Each page contains at most 64 KiB of UTF-8 text and reports byte positions (`offset`, `next_offset`, `size_bytes`), invocation state, optional `failure_kind`, and termination confirmation. Continue while `next_offset < size_bytes`, keeping the returned `invocation_id` and artifact; a handle can select a later invocation after continuation. Join page content before parsing JSONL records, which can span pages. Fetching another page does not require continuing the provider. Reaching the current end of live events does not establish completion; use wait or inspect for state. Captured failed-run text remains partial evidence; `final_answer` requires a completed invocation.
 
 Muse can complete a text-bearing turn and then announce a background continuation in the same invocation. Dispatch retracts that turn's provisional completion when an authenticated announcement arrives and waits for the background result. Before resume launches, a read-only Muse session snapshot and retained ownership evidence supply the turn/cursor baseline. If a resumed stream omits its new root link, its earlier task linkage must agree with an independent terminal snapshot at an advanced cursor. Foreign roots and sessions still fail validation. Sanitized lifecycle events record shutdown/protocol observations and executing Agent Layer build identity; retrieve them with events pagination or tail.
 

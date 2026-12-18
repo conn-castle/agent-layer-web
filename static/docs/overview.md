@@ -23,7 +23,7 @@ Follow the recommended path below to set up Agent Layer, customize it, and find 
 - Generated client files that are safe to delete and recreate (apart from documented shared settings and runtime state that `al sync` preserves).
 - Guardrails for autonomy: choose what can run automatically and what must be approved.
 - Agent Dispatch for delegating bounded work to headless Claude, Codex, Grok, Muse, or Antigravity conversations through MCP or the CLI.
-- Workflow skills imported through the wizard that give agents structured, repeatable processes for implementation, auditing, and shipping pull requests.
+- Four built-in skills and optional [User Config](./concepts.md#user-config) for personal instructions and skills across projects.
 - Git-backed skill imports that remain editable, merge upstream changes, and project to every enabled client.
 - Required per-repo version pinning so a team stays on the same behavior across machines and CI.
 
@@ -40,7 +40,7 @@ Follow the recommended path below to set up Agent Layer, customize it, and find 
 2. [Concepts](./concepts.md) - learn how Agent Layer works and where the safety boundaries are
 3. [Reference](./reference.md) - config, environment variables, and CLI behavior
 4. [Agent Dispatch](./agent-dispatch.md) - asynchronous, headless provider delegation
-5. [Skills](./skills.md) - workflows for implementation, auditing, and shipping pull requests
+5. [Skills](./skills.md) - install embedded skills or write your own
 6. [Skill imports](./skill-imports.md) - import, edit, update, and contribute portable Agent Skills through Git
 7. [Skills approach](./skills-approach.md) - Agent Layer's skill ethos and target root-skill model
 8. [Best Practices](/best-practices) - universal skill, CLI skill, and instruction design guides
@@ -55,7 +55,7 @@ Install Agent Layer, initialize your first repo, and understand what gets genera
 
 ### [Concepts](./concepts.md)
 
-How Agent Layer keeps agents consistent, and the safety boundaries involved. Includes: [Single source of truth](./concepts.md#single-source-of-truth), [Approvals and safety](./concepts.md#approvals-and-safety), [MCP servers](./concepts.md#mcp-servers), [Agent Dispatch](./concepts.md#agent-dispatch), [Project memory](./concepts.md#project-memory), and [Version pinning](./concepts.md#version-pinning).
+How Agent Layer keeps agents consistent, and the safety boundaries involved. Includes: [Single source of truth](./concepts.md#single-source-of-truth), [Approvals and safety](./concepts.md#approvals-and-safety), [MCP servers](./concepts.md#mcp-servers), [Agent Dispatch](./concepts.md#agent-dispatch), [User Config](./concepts.md#user-config), and [Version pinning](./concepts.md#version-pinning).
 
 ### [Reference](./reference.md)
 
@@ -67,7 +67,7 @@ Asynchronous, headless provider conversations for agents, people, and scripts. I
 
 ### [Skills](./skills.md)
 
-Imported development and tool skills alongside bundled operator skills. Includes: [Skill library](./skills.md#skill-library), [Anatomy of a skill](./skills.md#skill-structure), and [Writing your own skills](./skills.md#writing-your-own-skills).
+[Built-in skills](./skills.md#skill-library), [skill structure](./skills.md#skill-structure) and custom workflows.
 
 ### [Skill imports](./skill-imports.md)
 
@@ -75,8 +75,7 @@ Import portable Agent Skills from Git, project them to every enabled client, pre
 
 ### [Skills approach](./skills-approach.md)
 
-Agent Layer's skill ethos, target root modules, workflow boundaries, and mapping
-from conceptual names to current skill names.
+Design guidance for portable skills and workflows.
 
 ### [Best Practices](/best-practices)
 

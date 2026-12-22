@@ -1,0 +1,126 @@
+---
+title: Skills
+description: Structured workflows that give agents repeatable, multi-phase processes for common development tasks.
+keywords:
+  - Agent Skills
+  - portable AI agent skills
+  - Claude Code skills
+  - Codex skills
+  - AI agent workflows
+sidebar_position: 5
+---
+
+Agent skills are structured Markdown workflows that guide AI coding agents through complex, multi-step tasks. Instead of describing what you want step by step, you invoke a skill and the agent follows a tested process with built-in quality gates.
+
+For example, `skill-sync` guides an agent through checking and updating Git imports.
+
+Agent Layer also provides a Git-backed package workflow for skills: [import Agent Skills from any reachable repository](./skill-imports.mdx), customize them locally, merge upstream changes, and project the same content to every enabled client.
+
+## The skill standard
+
+Skills follow the [Agent Skills specification](https://agentskills.io/specification) — an open standard for portable, structured agent workflows. The standard is client-agnostic: skills work across Claude Code, Codex, and any system that supports skill-based workflows.
+
+A skill is a Markdown file (`SKILL.md`) with YAML frontmatter that lives in a named directory:
+
+```
+skills/
+  reviewer/
+    SKILL.md
+  release-notes/
+    SKILL.md
+```
+
+Each skill file has:
+
+- **Frontmatter** with a `name` (must match the directory, lowercase alphanumeric and hyphens, 1–64 chars) and a `description` (what it does and when to trigger, max 1,024 chars)
+- **A body** containing defaults, constraints, phased workflow steps, quality gates, and a defined handoff
+
+The `description` is the routing signal. When you say "ship this as a pull request," the agent matches that against skill descriptions and activates the right one. Descriptions are written for routing precision, not marketing.
+
+### Progressive disclosure
+
+Skills use a three-stage model that keeps context costs low:
+
+1. **Catalog time** — The agent sees only skill names and descriptions (~50–100 tokens each). This is the routing signal.
+2. **Activation time** — When a skill triggers, the full `SKILL.md` body loads with the complete workflow, constraints, and quality gates.
+3. **Execution time** — The agent follows the phased workflow, producing outputs, running checks, and stopping at human checkpoints when needed.
+
+You do not pay the context cost of every skill on every request.
+
+### Skill structure
+
+The recommended section order is informed by research on how language models process instructions (primacy and recency effects). Critical rules go early; guardrails go at the end. For the full research basis, see [Skill Design Guide](/skill-design). For skills that route agents to installed command-line tools, use the [CLI Skill Design Guide](/cli-skill-design). For Agent Layer's skill design principles, see [Skills approach](./skills-approach.mdx).
+
+1. **Opening contract** — one sentence stating what the skill does
+2. **Defaults** — what happens with no inputs
+3. **Inputs** — what the skill accepts
+4. **Required artifacts** — file paths for output
+5. **Multi-agent pattern** — recommended sub-agent roles (optional)
+6. **Global constraints** — hard rules that always apply
+7. **Human checkpoints** — exact conditions for asking the user
+8. **Workflow phases** — ordered execution steps
+9. **Guardrails** — common failure modes to avoid
+10. **Final handoff** — what to report when done
+
+## Skill library
+
+The wizard offers four embedded skills offline — `dispatch-agent`, `skill-sync`, `instruction-sync` and `benchmark`. Select a skill to install or repair its project directory. Deselecting an installed catalog skill removes that directory. Use `al instructions` and `al skills` for explicit Git imports.
+
+| Skill | Purpose |
+| --- | --- |
+| `dispatch-agent` | Delegate work to another configured agent and follow its results. |
+| `skill-sync` | Inspect and manage Git-backed skill imports. |
+| `instruction-sync` | Manage ordered Markdown instruction imports. |
+| `benchmark` | Guide a benchmark study using the optional companion executable. |
+
+## What Agent Layer adds
+
+Edit local project skills in `.agent-layer/skills/` or Git imports in `.agent-layer/skills-imported/`. For personal skills, use `al init --user-config` and put a skill under `skills/<name>/SKILL.md` in [User Config](./reference.mdx#user-config). Project skills win same-name collisions. The wizard marks built-ins already provided by User Config.
+
+`al sync` writes effective skills to `.agents/skills/` and `.claude/skills/` for enabled clients. Use `al inspect` to see each skill's name, scope and source. Check external dependencies of your own workflows separately.
+
+
+## Writing your own skills
+
+Create a new directory under `.agent-layer/skills/` with a `SKILL.md` file:
+
+```bash
+mkdir -p .agent-layer/skills/my-workflow
+touch .agent-layer/skills/my-workflow/SKILL.md
+```
+
+Add frontmatter:
+
+```yaml
+---
+name: my-workflow
+description: >-
+  One-sentence explanation of what this does and when it should trigger.
+---
+```
+
+Follow the [skill structure](#skill-structure) outlined above. Keep the body focused: aim for 150–300 lines, put critical rules early, and make artifacts and stop conditions explicit.
+
+Run `al sync` to project the new skill into all enabled clients.
+
+When both projections are enabled, each `.claude/skills/<name>` directory is a symlink to `.agents/skills/<name>`. This lets Claude and Muse discover the same files without Muse reporting shadowed skills. Claude-only configurations receive standalone copies.
+
+The two client skill roots are Agent Layer-owned disposable output. Do not edit or install skills directly in `.agents/skills/` or `.claude/skills/`; sync replaces each enabled root wholesale and removes all extra content. `SKILL.md` bytes, unknown/provider-specific frontmatter, nested resources, and executable bits are preserved exactly. Lowercase `skill.md` is rejected. Every source-tree node must be a real directory or regular file; symlinks and all other node types are rejected, including symlinked skill directories and `SKILL.md` files.
+
+For the complete research-backed authoring guide — including empirical studies on instruction-following, context length effects, and constraint composition — see [Skill Design Guide](/skill-design). For command-line tool workflows, use [CLI Skill Design Guide](/cli-skill-design) so live `--help` stays the place to look up syntax.
+
+## Importing skills from Git
+
+Agent Layer can import known Agent Skills from any Git repository your existing Git authentication can reach. Imported skills remain editable under `.agent-layer/skills-imported/`, project through ordinary `al sync`, and use recorded source state to preserve compatible local edits when you pull upstream changes.
+
+```bash
+al skills add https://github.com/example/skills.git skills/reviewer
+al skills status
+al skills pull
+```
+
+The dedicated [Import Agent Skills from Git](./skill-imports.mdx) guide covers reproducible project state, wildcard selection, local editing, three-way pulls, conflict resolution, and contributing improvements through explicit branches or forks. See the [CLI reference](./reference.mdx#skill-import-commands) for every command and the [configuration reference](./reference.mdx#skill-imports) for every `[[skills.imports]]` field.
+
+## Skills approach
+
+See [Skills approach](./skills-approach.mdx) for guidance on designing reusable workflows.

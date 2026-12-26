@@ -1,0 +1,133 @@
+---
+title: Skills approach
+description: Design reusable skills for personal and project workflows.
+sidebar_position: 7
+---
+
+This page defines Agent Layer's root-skill and workflow architecture.
+
+Each document owns a distinct topic:
+
+- [Skill Design](/skill-design) owns portable skill design guidance.
+- [CLI Skill Design](/cli-skill-design) owns CLI-skill design.
+- [Instruction Design](/instruction-design) owns the boundary between
+  always-loaded instructions and skills.
+- This page owns Agent Layer's skill architecture.
+- `docs/SKILL-AUDIT.md` owns the repository audit procedure.
+
+## Design ethos
+
+The following principles govern every root skill and workflow skill:
+
+- One purposeful pass per stage. Planning, review, implementation,
+  verification, cleanup, and shipping each happen once by default. Repetition
+  requires a concrete failure, not a desire for greater confidence.
+
+- Sufficiency over exhaustiveness. Each stage should produce enough confidence
+  to proceed safely. The goal is a sound result, not the elimination of every
+  conceivable uncertainty.
+
+- Progress through complementary perspectives. Quality comes from different
+  stages examining different artifacts—not from repeatedly asking agents to
+  reconsider the same artifact.
+
+- Review concrete work whenever possible. Prefer reviewing implemented
+  behavior, diffs, test results, and observable evidence over repeatedly
+  refining hypothetical implementation details.
+
+- Evidence outranks consensus. Repository behavior, tests, specifications, and
+  documented requirements settle questions. Additional agent agreement does not
+  make established evidence stronger.
+
+- Reasoning should be proportional to risk. Deep reasoning is reserved for
+  genuinely difficult, consequential, or ambiguous decisions. Routine
+  coordination and review should favor decisive, efficient judgment.
+
+- Only user-owned decisions interrupt momentum. Escalate choices that
+  materially affect behavior, architecture, scope, risk, or cost. Agents should
+  resolve routine implementation and verification details themselves.
+
+- Findings must justify their cost. A finding should change correctness,
+  safety, scope, or meaningful maintainability. Stylistic refinements and
+  speculative edge cases should not block the next stage.
+
+- Every stage has a terminal responsibility. An orchestrated role must deliver
+  its artifact, verdict, or blocker and then yield. It should not create another
+  layer of orchestration to strengthen its own conclusion.
+
+- Forward motion is the default. Once a stage has produced its required
+  result, the workflow advances. “More review might find something” is not
+  sufficient reason to remain in place.
+
+**Stable modules, not improvisation.** A skill should offer the same job every
+time: accepted inputs, required artifacts, stop conditions, verification
+expectations, and final handoff shape. The agent still uses judgment inside the
+task, but the module boundary and terminal responsibility should be stable.
+
+**Give each skill a bounded task.** For example, a review skill can return findings for a separate implementation workflow. Repeat a stage only after a concrete failure or material change.
+
+**Evidence over assertion or consensus.** Skills should push agents toward
+observable evidence: read the code, inspect the diff, run documented checks,
+use real artifacts, and state what was verified. Additional review does not
+override repository behavior, specifications, tests, or documented requirements.
+
+**Verification is intentionally placed.** Implementation uses narrow task-local
+checks for feedback and finishes with the smallest credible checks for the final
+working tree. A failed check or a subsequent material change is a concrete
+reason to repair and re-run the affected evidence; unchanged work is not.
+
+**Use built-in subagents only for a distinct perspective or bounded job.** The
+child must be able to follow its prompt without knowing whether a user or parent
+workflow launched it. The parent supplies inputs, handles the child result, and
+chooses the next phase. Do not add agents merely to repeat a judgment or build
+consensus around evidence that already settles the question.
+
+**Parents own boundaries; children own procedures.** A parent workflow states a
+child skill's required inputs, accepted result, and response to failure or
+required user input. The child owns its internal procedure. Do not repeat child
+logic, evidence, or rationale in the parent. Once the child returns its
+artifact, verdict, or blocker, its role is complete.
+
+**Ask the user only for a user-owned decision or approval.** Name the exact
+behavior, architecture, scope, risk, cost, destructive operation, external
+write, or missing requirement that prevents progress. State where execution
+resumes after the answer. Agents resolve routine implementation and verification
+details and continue automatically when no user-owned decision is required.
+
+## Root Skill Model
+
+Give a reusable skill one clear responsibility. Keep team-specific behavior in Project Config. Install personal workflows through [User Config](./reference.mdx#user-config) with `al skills add --user-config` or create a local `skills/<name>/SKILL.md` there. A project skill with the same name takes precedence.
+
+## Workflow skills
+
+Compose skills only when their responsibilities are distinct. Document required capabilities and run `al inspect` before relying on another configured skill. The [built-in library](./skills.mdx#skill-library) covers Agent Layer operations.
+
+
+## Contract expectations
+
+A root skill should define:
+
+- Inputs it accepts, including file paths, artifacts, issue identifiers, or
+  plain-language scope.
+- Its distinct stage responsibility and the artifact, verdict, or blocker that
+  terminates the stage.
+- Output artifact or report shape, so another skill or workflow can consume it.
+- Any required shared system it depends on, with a reason the root skill cannot
+  do its own job without it.
+- Stop conditions for missing required input or incompatible state.
+- Verification expectations appropriate to its job. Implementation skills may
+  run narrow feedback checks, verification skills own completion evidence, and
+  workflows should not duplicate broad checks without a concrete failure,
+  materially changed artifact, or explicit release or continuous integration
+  boundary.
+- Final handoff fields that are stable enough for follow-up automation.
+
+A root skill should avoid:
+
+- Hidden mode switches that change the main output contract.
+- Open-ended instructions to iterate until confidence, consensus, perfection,
+  or diminishing returns.
+- Findings based only on style preference or speculative edge cases that do not
+  materially affect correctness, safety, scope, or maintainability.
+- Delegating the same judgment to another orchestrated role after its own
+  contract is satisfied.

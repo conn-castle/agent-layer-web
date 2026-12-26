@@ -244,8 +244,9 @@ Restrict which effective skills a conversation loads without modifying shared ch
 
 All five agents support `al dispatch start --sandbox isolated` on macOS and Linux. The default, `--sandbox host`, needs no Docker. The flag is CLI-only and rejects empty values. MCP `dispatch_start` always uses the host.
 
-- Run a local Docker daemon. Agent Layer rejects `tcp://` and `ssh://` in `DOCKER_HOST`. With the default `auth_method = "subscription"`, sign in with a provider subscription (native API keys, custom endpoints, and expired or nearly expired logins are rejected). With `auth_method = "api_key"`, set the agent's `AL_<AGENT>_API_KEY` variable in the environment or `.agent-layer/.env`; Agent Layer delivers it in memory over the bridge handshake and never copies or falls back to a host subscription login.
+- Run a local Docker daemon. Agent Layer rejects `tcp://` and `ssh://` in `DOCKER_HOST`. With the default `auth_method = "subscription"`, sign in with a provider subscription (native API keys and custom endpoints are rejected). With `auth_method = "api_key"`, set the agent's `AL_<AGENT>_API_KEY` variable in the environment or `.agent-layer/.env`; Agent Layer delivers it in memory over the bridge handshake and never copies or falls back to a host subscription login.
 - Check `al dispatch options` for `sandboxes.host` and `sandboxes.isolated`. Each reports `supported` and a `reason` if unavailable. The isolated check covers only the Docker daemon. MCP `dispatch_options` omits `sandboxes`. Both report each agent's `isolated.continue` and `isolated.fork` support, based on the pinned isolated provider rather than the host CLI.
+- For expired subscription logins or those with two minutes or less left, Agent Layer uses the host CLI to [renew the login](https://github.com/conn-castle/agent-layer/blob/main/docs/AGENT-DISPATCH.md#login-renewal) before launch. Refresh tokens stay on the host. An expired Muse login requires a new sign-in.
 - First use downloads and verifies the pinned provider CLI and builds a local image. Only the selected credential reaches the temporary home in memory.
 
 The container starts with an empty workspace and no network. A host proxy allows HTTPS on port 443 only to the single destination host required by the provider and `auth_method` (`api.anthropic.com` for Claude; `chatgpt.com` or `api.openai.com` for Codex; `daily-cloudcode-pa.googleapis.com` or `generativelanguage.googleapis.com` for Antigravity; `cli-chat-proxy.grok.com` or `api.x.ai` for Grok; `api.meta.ai` for Muse). The repository, host home and environment stay outside. Built-in tools, project approvals, instructions, memory and hooks are disabled. Only skills named with `--allow-skill` are available.
@@ -495,7 +496,17 @@ Inside an already-dispatched conversation, prefer the client's built-in subagent
 
 Callers can tighten that ceiling per conversation with `--max-depth <N>` on `al dispatch start` (including `--reservation`) or `max_depth` on `dispatch_start`. The effective cap enforced on each operation is the minimum of the repository's `dispatch.max_depth`, any inherited parent cap, any persisted conversation cap, and the requested `max_depth`, so it can only tighten—never relax—configured or inherited limits. When an explicit cap is requested or inherited, it persists on the conversation record across every `continue` and propagates to descendants across repositories via `AL_DISPATCH_MAX_DEPTH`; omitting `--max-depth` with no inherited cap preserves existing repo-local `dispatch.max_depth` behavior. Tool and skill definitions remain fixed; once a worker is at or above its effective cap, all state-changing operations (`reserve`, `start`, `continue`, and `cancel` via CLI or MCP) fail immediately with exit 75 while read-only operations (`options`, `wait`, `inspect`, `output`, `quota`) remain allowed.
 
-Codex and Grok also receive the hard tool timeout as per-server `tool_timeout_sec`. Agent Layer does not set Claude Code's client-wide `MCP_TOOL_TIMEOUT`, because doing so would affect unrelated MCP servers. Antigravity has no per-server timeout key, so the Agent Layer server-side bound remains its recovery limit.
+Antigravity normally allows three minutes per tool call and five minutes to
+connect to an MCP server and list its tools. For the built-in `agent-layer`
+server, sync converts `dispatch.mcp_tool_timeout_minutes` to seconds and writes
+[`timeoutSeconds`](https://antigravity.google/docs/mcp/#mcp-server-timeouts)
+in `mcp_config.json`. The default value of 2400 gives each operation 40 minutes.
+A setting below five minutes shortens the time available for startup and
+can prevent a slow server from connecting.
+
+Codex, Grok, and Muse read the same timeout in seconds as `tool_timeout_sec`.
+Agent Layer leaves Claude Code's client-wide
+`MCP_TOOL_TIMEOUT` unchanged because it affects unrelated MCP servers.
 
 Dispatch honors the repository's configured agents, models, reasoning effort, approvals, environment isolation, and pinned Agent Layer version. Use [`al dispatch options`](./reference.mdx#dispatch) to inspect the resolved provider choices before starting work.
 

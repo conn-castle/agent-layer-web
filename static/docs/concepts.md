@@ -64,7 +64,7 @@ When you run `al sync` or `al <client>`, Agent Layer generates client-specific c
 - `.github/copilot-instructions.md`
 - repo-local VS Code launchers under `.agent-layer/` when VS Code is enabled (for example `open-vscode.command`, `open-vscode.sh`, and `open-vscode.app/`)
 
-Generated outputs are safe to delete and regenerate, except for shared native state. `al sync` patches `.codex/config.toml` and `.agy/antigravity-cli/settings.json` in place while preserving native values it does not manage. Historical Muse settings and credentials under `.muse-config/`, and sessions under `.muse-data/`, are also not reproducible. Keep these paths gitignored, but preserve them during cleanup.
+Generated outputs are safe to delete and regenerate, except for shared native state. `al sync` patches `.codex/config.toml` and `.agy/antigravity-cli/settings.json` in place while preserving native values it does not manage. Muse sessions under `.muse-data/`, and historical Muse settings and credentials under `.muse-config/`, are also not reproducible. Keep these paths gitignored, but preserve them during cleanup.
 
 This split is deliberate. You can wipe generated files and rebuild them when something feels off, without losing the `.agent-layer/` files you maintain.
 
@@ -99,7 +99,7 @@ If you find yourself carrying many permanent overrides, that is usually a sign t
 
 ## Per-repo isolation {#per-repo-credential-isolation}
 
-Agent Layer gives each repository its own Agent Layer-managed configuration. Provider configuration and runtime state can otherwise remain shared across repositories. Codex home isolation is opt-in. Claude settings, caches, and `/login` credential isolation are also opt-in; other authentication modes may still use external credential sources.
+Agent Layer gives each repository its own Agent Layer-managed configuration. Provider configuration and runtime state can otherwise remain shared across repositories. Codex, Grok, and Claude home isolation are all opt-in; other authentication modes may still use external credential sources.
 
 ### How it works
 
@@ -113,7 +113,15 @@ local_config_dir = true
 
 When `agents.codex.local_config_dir` is absent or false, Agent Layer does not set or clear `CODEX_HOME`; Codex uses its normal global/project config layering and any inherited `CODEX_HOME` remains user-owned.
 
-**Grok** home isolation is always on. `al grok`, Grok dispatch, and `al vscode` set `GROK_HOME=<repo>/.grok-config` so user auth stays out of generated project `.grok/`. Auth and sessions are per repository, so the first Grok launch in a repo may require login even when global Grok is authenticated. Agent Layer creates that home with owner-only permissions and tightens an existing real directory that is too open. Sync seeds `.grok-config/trusted_folders.toml` for the current repo when that exact folder entry is absent.
+**Grok** home isolation is opt-in (default `false`). Set `local_config_dir = true` under `[agents.grok]` in `.agent-layer/config.toml`:
+
+```toml
+[agents.grok]
+enabled = true
+local_config_dir = true
+```
+
+When enabled, `al grok`, Grok dispatch, and `al vscode` set `GROK_HOME=<repo>/.grok-config` so user auth stays out of generated project `.grok/`. Agent Layer creates that home with owner-only permissions, tightens an existing real directory that is too open, seeds `.grok-config/trusted_folders.toml` for the current repo when absent, sets `[compat.claude] agents = false`, and manages `[ui.status_line]` in `.grok-config/config.toml`. When `agents.grok.local_config_dir` is absent or false, Grok uses `~/.grok`, Agent Layer leaves external Grok homes untouched, and `al sync`, `al doctor`, and host `al dispatch` verify folder trust read-only (run `grok --trust` or `/hooks-trust` once per repository).
 
 **Claude** isolation is opt-in. Set `local_config_dir = true` under `[agents.claude]` in `.agent-layer/config.toml`:
 
@@ -131,19 +139,22 @@ On macOS, Claude Code keys its Keychain entry to `CLAUDE_CONFIG_DIR` and falls b
 
 ### Trade-offs
 
-Enabling Codex home isolation means auth, sessions, logs, and other Codex runtime state are scoped to the repository. Enabling Claude isolation scopes settings, caches, and `/login` credentials to the repository; other authentication methods may use external credential sources.
+Enabling Codex or Grok home isolation means auth, sessions, logs, and other provider runtime state are scoped to the repository (and for Grok, enables automatic folder-trust seeding and Agent Layer's managed status line). Enabling Claude isolation scopes settings, caches, and `/login` credentials to the repository; other authentication methods may use external credential sources.
 
-Codex and Claude isolation are opt-in (default `false`) because always-on isolation duplicates config and runtime state in every existing repo. Teams that want per-repo state can enable it per repo; teams that prefer shared global config keep the default.
+Muse supports the same `local_config_dir = true` setting under `[agents.muse]`, but it stores only sessions in the repository. Login and settings stay in Muse's user storage.
+
+Codex, Grok, Claude, and Muse isolation are opt-in (default `false`) because always-on isolation duplicates config and runtime state in every existing repo. Teams that want per-repo state can enable it per repo; teams that prefer shared global config keep the default.
 
 ### When to enable it
 
-- You want per-repo Codex auth, sessions, logs, or runtime state
+- You want per-repo Codex or Grok auth, sessions, logs, or runtime state (or automatic Grok folder-trust seeding and managed status line)
+- You want per-repo Muse sessions
 - You want per-repo Claude settings, caches, and `/login` credential isolation
 - You want different provider defaults or cache state per repository
 
 If none of these apply, the default shared provider config works fine and keeps one shared profile across repositories.
 
-In linked Git worktrees (`git worktree add`), repo-local provider homes (`.claude-config/`, `.codex/`, `.agy/`, `.grok-config/`), `.agent-layer/` configuration, and `.agent-layer/state/` remain anchored to the main checkout so logins and history stay shared while each worktree gets isolated generated workspace files. See [Linked Git worktrees](./reference.md#linked-git-worktrees).
+In linked Git worktrees (`git worktree add`), repo-local provider homes (`.claude-config/`, `.codex/`, `.agy/`, `.grok-config/`, `.muse-data/`), `.agent-layer/` configuration, and `.agent-layer/state/` remain anchored to the main checkout so logins and history stay shared while each worktree gets isolated generated workspace files. See [Linked Git worktrees](./reference.md#linked-git-worktrees).
 
 ## Approvals and safety
 

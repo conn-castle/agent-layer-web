@@ -180,7 +180,9 @@ enabled = false
 # model = "grok-4.6" # grok-4.6 | grok-4.5
 # reasoning_effort is optional; Grok applies it where the active model supports it.
 # reasoning_effort = "high" # none | minimal | low | medium | high | xhigh | max
-# GROK_HOME is always <repo>/.grok-config for al grok, dispatch, and al vscode.
+# local_config_dir is optional (default false); set to true for per-repo GROK_HOME=<repo>/.grok-config
+# (isolated auth, sessions, seeded folder trust, and managed status line).
+# local_config_dir = false
 # disable_memory = true   # force --no-memory / GROK_MEMORY=0
 # Optional project plugin configuration may be placed under
 # [agents.grok.agent_specific.plugins]. Other Grok settings are user-level.
@@ -190,6 +192,8 @@ enabled = false
 # auth_method = "subscription" # "subscription" (default) | "api_key" (reads AL_MUSE_API_KEY)
 # model = "..."
 # reasoning_effort = "high" # none | minimal | low | medium | high | xhigh | max | ultra
+# local_config_dir stores Muse sessions in <repo>/.muse-data. Login and settings stay in user storage.
+# local_config_dir = false
 
 [mcp]
 # MCP servers are external tool servers projected into client configs.
@@ -239,7 +243,7 @@ Agent-specific passthrough keys in `agents.codex.agent_specific` or `agents.clau
 
 `notifications.chime = true` projects one project-shareable Agent Layer `Stop` handler into each enabled Claude, Codex, Antigravity, and Grok client. It does not write global provider settings and does not require Codex `notify` or `agents.codex.local_config_dir`. Grok's handler is written to `.grok/hooks/agent-layer-chime.json`.
 
-The handler chimes for a main Claude turn only when no continuation, background task, or scheduled wakeup remains; for Codex only on the initial stop where `stop_hook_active` is false; for Antigravity only when the client is fully idle after a normal, error-free model stop; and for Grok only on a main-session `end_turn` stop with no continuation, background task, or scheduled wakeup. Invalid event metadata stays silent. Hook or sound failures fail open so notifications cannot block or continue an agent. Grok folder trust is seeded into `.grok-config/trusted_folders.toml` so project hooks, MCP, and LSP load without `/hooks-trust`.
+The handler chimes for a main Claude turn only when no continuation, background task, or scheduled wakeup remains; for Codex only on the initial stop where `stop_hook_active` is false; for Antigravity only when the client is fully idle after a normal, error-free model stop; and for Grok only on a main-session `end_turn` stop with no continuation, background task, or scheduled wakeup. Invalid event metadata stays silent. Hook or sound failures fail open so notifications cannot block or continue an agent. Grok folder trust is seeded into `.grok-config/trusted_folders.toml` when `agents.grok.local_config_dir = true`; in default shared `~/.grok` mode, trust the repository once with `grok --trust` or `/hooks-trust` so project hooks, MCP, and LSP load.
 
 Codex matching hooks run concurrently. Its first `Stop` can therefore chime before another hook requests continuation; later continuation stops are suppressed, but this project-shareable hook cannot guarantee exact semantic task completion. On macOS the handler uses `/usr/bin/afplay` with the system Blow sound. On Linux it uses `canberra-gtk-play --id=complete` when that command is available on `PATH`; Agent Layer bundles no sound asset, and a missing command fails open with a diagnostic. Other operating systems are unsupported.
 
@@ -247,7 +251,7 @@ Codex matching hooks run concurrently. Its first `Stop` can therefore chime befo
 
 Answer the custom status bar question in `al wizard`, or set `enabled = true` under `[statusline]` in `.agent-layer/config.toml`. Absent means disabled. A `statusline = true` or `statusline = false` under `[agents.claude]`, `[agents.codex]`, `[agents.antigravity]`, `[agents.grok]`, or `[agents.muse]` overrides the project setting for that agent, and the wizard leaves those values alone.
 
-- **Claude Code, Antigravity CLI, and Grok Build CLI** run one editable script, `.agent-layer/claude-statusline.sh`, which needs Bash and `jq`. Claude runs a copy at `.claude/claude-statusline.sh`. Antigravity runs it through `statusLine` in `.agy/antigravity-cli/settings.json`, and Grok through `[ui.status_line]` in `<repo>/.grok-config/config.toml` (Grok ignores this setting in project config).
+- **Claude Code, Antigravity CLI, and Grok Build CLI** run one editable script, `.agent-layer/claude-statusline.sh`, which needs Bash and `jq`. Claude runs a copy at `.claude/claude-statusline.sh`. Antigravity runs it through `statusLine` in `.agy/antigravity-cli/settings.json`, and Grok through `[ui.status_line]` in `<repo>/.grok-config/config.toml` when `agents.grok.local_config_dir = true` (Grok ignores this setting in project config, so Agent Layer does not write `[ui.status_line]` into shared `~/.grok/config.toml`).
 - **Codex CLI** reads its native `[tui]` `status_line` field list from `.agent-layer/codex-statusline.toml`.
 - **Muse Code** 1.4.0 or later gets Git branch and context usage in its built-in HUD: `al muse` passes `-c 'tui.hud={"branch":true,"context":true}'` for that launch.
 
@@ -255,15 +259,15 @@ Your own native status line always wins: `statusLine` or `tui.status_line` in an
 
 ### Agents
 
-Grok authentication and sessions are isolated per repository because managed launches always use `<repo>/.grok-config` as `GROK_HOME`. Grok project passthrough accepts only `[agents.grok.agent_specific.plugins]`; put other Grok settings in the user-level `.grok-config/config.toml`.
+Grok uses `~/.grok` by default and isolates auth, sessions, folder trust, and status line under `<repo>/.grok-config` when `agents.grok.local_config_dir = true`. Grok project passthrough accepts only `[agents.grok.agent_specific.plugins]`; put other Grok settings in the active user-level `GROK_HOME/config.toml` (`~/.grok/config.toml` by default, or `.grok-config/config.toml` when `local_config_dir = true`).
 
-Shared project instructions for Grok live in root `AGENTS.md`. The Claude instruction shim is `.claude/CLAUDE.md`. When Grok is enabled, sync sets `[compat.claude] agents = false` in repo-local `.grok-config/config.toml`, and Grok launch, dispatch, and `al vscode` set `GROK_CLAUDE_AGENTS_ENABLED=false`, so Grok skips legacy Claude-named instruction files. A leftover hand-authored root `CLAUDE.md` can still dual-load in Grok. Grok also discovers Claude-compatible hooks; Agent Layer's Claude chime handler silently ignores Grok's camelCase hook envelope so the dedicated Grok handler is the only one that chimes.
+Shared project instructions for Grok live in root `AGENTS.md`. The Claude instruction shim is `.claude/CLAUDE.md`. When Grok is enabled, Grok launch, dispatch, and `al vscode` set `GROK_CLAUDE_AGENTS_ENABLED=false`, and when `local_config_dir = true` sync also sets `[compat.claude] agents = false` in repo-local `.grok-config/config.toml`, so Grok skips legacy Claude-named instruction files. A leftover hand-authored root `CLAUDE.md` can still dual-load in Grok. Grok also discovers Claude-compatible hooks; Agent Layer's Claude chime handler silently ignores Grok's camelCase hook envelope so the dedicated Grok handler is the only one that chimes.
 
 Claude instructions remain at `.claude/CLAUDE.md`, generated as a relative symlink to `../AGENTS.md`. Claude and Muse each load the shared guidance once without a duplicate-instruction warning. If `.claude` itself is a user-managed symlink, sync preserves the regular-file copy because the relative target would resolve outside the project; Muse may still report the precedence warning in that layout. Both skill roots remain real directories, but each Claude skill directory links to its shared `.agents/skills/` counterpart when both projections are enabled. Muse selects each shared skill once without shadow diagnostics. Claude-only configurations receive standalone copies. Sync removes only the obsolete `.claude/rules/agent-layer.md` carrying Agent Layer's generated header, preserving handwritten rules and symlinked rules directories.
 
 **Muse Code 1.3.0**
 
-Muse is optional and disabled when `[agents.muse]` is absent. Agent Layer does not provide Muse storage isolation. Interactive launches, dispatch, and model discovery leave `HOME`, `XDG_CONFIG_HOME`, and `XDG_DATA_HOME` unchanged, so Muse uses its native user settings, authentication, and session storage. Agent Layer does not write project configuration into the user's global Muse settings.
+Muse is optional and disabled when `[agents.muse]` is absent. Only sessions can be stored per repository, with `local_config_dir = true`. Interactive launches, dispatch, and model discovery leave `HOME`, `XDG_CONFIG_HOME`, and `XDG_DATA_HOME` unchanged, so Muse uses its native user settings, authentication, and, by default, session storage. Agent Layer does not write project configuration into the user's global Muse settings.
 
 Muse and Claude share `<repo>/.mcp.json`. Sync projects the union of their selected servers: `enabled: false` excludes Claude-only entries from Muse, while `.claude/settings.json` lists Muse-only entries in `disabledMcpjsonServers`. Existing explicit Claude exclusions are preserved. These filters apply to enabled Agent Layer integrations; an unconfigured client launched directly may also read the shared file. All HTTP entries in the shared file use `streamable-http`, which both clients accept, including Claude-only entries disabled for Muse. Muse rejects the spelling `http` even on disabled entries. Muse-selected SSE servers fail sync with a remedy.
 
@@ -273,7 +277,7 @@ When Muse is enabled, `.mcp.json` is written with owner-only permissions (`0600`
 
 Project MCP uses native Muse startup behavior. The project schema does not accept the user-settings `mode` field, so Agent Layer cannot mark the dispatch server required or user servers optional. A failed project server can remain unavailable while a model turn completes. The built-in dispatch server retains its tool timeout. Run sync after editing project MCP configuration; `--no-sync` uses the existing file.
 
-**Migrating from repo-local Muse storage:** sync removes only tracked MCP entries from `.muse-config/muse/settings.json`. It preserves user settings, credentials, and `.muse-data/` sessions. After upgrading, launch from your original terminal shell: processes already running under old XDG redirects retain those values. Native storage may require `muse login` if it is not already authenticated. Historical sessions are not automatically moved and cannot be resumed through the new default storage. Do not delete the historical directories as generated output. Model discovery and the dispatch approval observer now use native user state.
+**Migrating from repo-local Muse storage:** sync removes only tracked MCP entries from `.muse-config/muse/settings.json`. It preserves user settings, credentials, and `.muse-data/` sessions. After upgrading, launch from your original terminal shell: processes already running under old XDG redirects retain those values. Native storage may require `muse login` if it is not already authenticated. Historical sessions are not automatically moved and cannot be resumed through the default storage; set `local_config_dir = true` to use `.muse-data/` sessions again. Do not delete the historical directories as generated output. Model discovery and the dispatch approval observer now use native user state.
 
 Muse command approvals are projected as workspace-scoped argv-prefix rules in `$XDG_CONFIG_HOME/muse/approval-policy.json` (or `~/.config/muse/approval-policy.json`). Sync merges this workspace’s Agent Layer-owned rules in place: surviving argv prefixes retain their position and native fields, removed prefixes are deleted, and only new prefixes are appended. Duplicate command entries produce one rule. An unchanged rule list leaves the file bytes and modification time unchanged, including after other workspaces sync. Grants are scoped to each exact canonical workspace root; nested roots retain separate rules. Native user rules and retained rules for other workspaces preserve their bytes and relative order.
 
@@ -306,8 +310,8 @@ Dispatch options obtain fresh lists on each explicit request, with provider
 version checks also concurrent. Launch, sync, and dispatch start/continue do not
 query models. Model defaults are delegated to the harness, never hard-coded by
 Agent Layer. The Antigravity wizard and model checker use display names accepted
-by project configuration; dispatch override suggestions retain native CLI IDs. Discovery may create the normal repo-local `.agy` and `.grok-config` directories
-when absent, and an empty owner-only `.codex` home when `agents.codex.local_config_dir = true`
+by project configuration; dispatch override suggestions retain native CLI IDs. Discovery may create the normal repo-local `.agy` directory
+when absent, and an empty owner-only `.codex` or `.grok-config` home when `local_config_dir = true`
 selects it; it does not sync configuration or create dispatch runs.
 
 **Reasoning effort**
@@ -340,9 +344,10 @@ Each CLI and dispatch agent (`claude`, `codex`, `antigravity`, `grok`, and `muse
 
 - Codex supports `local_config_dir` (boolean, default `false`). When `true`, `al codex`, Codex dispatch, and `al vscode` with `agents.vscode` enabled set `CODEX_HOME=<repo>/.codex` for per-repo auth, sessions, logs, and runtime state. When absent or false, Agent Layer clears inherited values selecting this repo’s `.codex` and preserves other homes, making relative values absolute from the caller’s directory.
 - Claude also supports `local_config_dir` (boolean, default `false`). When `true`, `al claude` sets `CLAUDE_CONFIG_DIR` to a repo-local directory for per-repo settings, caches, and `/login` credentials. On macOS, Claude Code keys its Keychain entry to that directory and falls back to `.credentials.json` there if the Keychain write fails; Linux and Windows use `.credentials.json` under the directory. Other authentication modes may use external credential sources. See [Claude Code authentication](https://code.claude.com/docs/en/authentication).
+- Muse supports `local_config_dir` (boolean, default `false`) for sessions only (verified on Muse 1.5.5). When `true`, `al muse` and host Muse dispatch, including `continue` and `fork`, set `MUSE_SESSIONS_DIR=<repo>/.muse-data/muse/sessions`. Login and settings stay in user storage because Muse can relocate them only through `XDG_CONFIG_HOME`, which its child processes could inherit. Any other inherited `MUSE_SESSIONS_DIR` is preserved with a warning. Existing sessions are not moved: those in the other location, including dispatched conversations, cannot be resumed until you change the setting back.
 - For `al vscode`, `CLAUDE_CONFIG_DIR` is set only when both `local_config_dir` is `true` and `agents.claude_vscode` is enabled. Otherwise `al vscode` clears only stale repo-local values and preserves user-defined non-repo values.
 - With Codex local config enabled and `agents.vscode` disabled, `al vscode` preserves inherited `CODEX_HOME`, making relative values absolute without injecting a home. If the inherited value selects the project home, Agent Layer creates that directory with owner-only permissions when missing; foreign homes are not created.
-- When Grok is enabled, `al grok`, Grok dispatch, and `al vscode` always set `GROK_HOME=<repo>/.grok-config` so user credentials stay out of the project `.grok/` directory that Agent Layer writes.
+- Grok also supports `local_config_dir` (boolean, default `false`). When `true`, `al grok`, Grok dispatch, and `al vscode` set `GROK_HOME=<repo>/.grok-config` so user credentials stay out of the project `.grok/` directory that Agent Layer writes, and `al sync` seeds `.grok-config/trusted_folders.toml`, sets `[compat.claude] agents = false`, and manages `[ui.status_line]` in `.grok-config/config.toml`. When `false` or omitted, Agent Layer leaves `GROK_HOME` unset (using `~/.grok`), clears only stale repo-local `GROK_HOME` values, preserves foreign overrides, and checks the active `trusted_folders.toml` read-only in `al sync`, `al doctor`, and host `al dispatch`.
 
 Relative `CODEX_HOME` and `CLAUDE_CONFIG_DIR` overrides resolve from the directory where `al` runs, following symlinks before `..`, even when local config is disabled or VS Code changes directory to the repo root. Home-name shorthand such as `.codex/`, `.//.codex`, and `.claude-config/.` falls back to the repo home from subfolders only when the caller-relative entry is absent. Dot segments and repeated/trailing separators are allowed; `..` or any other component always resolves physically. An existing entry remains selected. Relative overrides selecting the project home use the same `<repo>/<home>` spelling as the default, including when the repo root is a symlink. Absolute overrides retain their spelling. Interactive launch, dispatch, and discovery preserve overrides elsewhere; the enabled VS Code integrations with local config enabled select the repo homes.
 

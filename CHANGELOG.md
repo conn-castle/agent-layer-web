@@ -1,7 +1,25 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## v1.14.0 - 2026-12-26
+
+### Added
+- Optional `local_config_dir = true` under `[agents.muse]` stores Muse sessions in `<repo>/.muse-data` for `al muse` and host dispatch, and `al wizard` offers it. The default is `false`. Muse login and settings stay in user storage, and existing sessions are not moved.
+- Opt-in `[agents.grok] local_config_dir` setting (boolean, default `false`), matching Claude and Codex. When `false` or omitted, `al grok`, Grok dispatch, model discovery, quota checks, and `al vscode` leave `GROK_HOME` unset so Grok uses `~/.grok` (clearing only stale repo-local `GROK_HOME` values and preserving foreign overrides). When `true`, Agent Layer sets `GROK_HOME=<repo>/.grok-config`, seeds `.grok-config/trusted_folders.toml`, sets `[compat.claude] agents = false`, and manages `[ui.status_line]` in `.grok-config/config.toml`.
+- Read-only Grok folder-trust checks in `al sync`, `al doctor`, and host `al dispatch` (`GROK_TRUST_REQUIRED`), warning or failing fast with instructions to run `grok --trust` (or `/hooks-trust`) when the effective `~/.grok/trusted_folders.toml` does not trust the workspace or explicitly marks it untrusted.
+
+### Fixed
+- Under `approvals.mode = "yolo"`, Claude dispatches now keep the final answer when every denial matches a built-in safety check. Each is recorded in `provider.events`. Other denials and mismatches between events and results fail dispatch in every mode.
+
+### Upgrade notes
+- `needs review` for every existing repository, including those with Grok disabled. `al upgrade` adds `agents.grok.local_config_dir = true` to `.agent-layer/config.toml` when the setting is missing, so existing repositories keep their Grok login, sessions, folder trust, and status line in `.grok-config/`. Interactive upgrades ask first, with `true` as the default; `al upgrade --yes --apply-managed-updates` applies `true`. An existing value is never changed. To share `~/.grok` instead, choose `false`, sign in to Grok there, and run `grok --trust` once in the repository. New repositories default to `false`.
+- When the migration adds that setting, it rewrites `.agent-layer/config.toml` without its comments or original key order. Values and file permissions are kept, a symlinked config becomes a regular file, and `al upgrade rollback` restores the previous file or link.
+- In the main checkout, run `al upgrade plan` then `al upgrade` and reconnect Agent Layer MCP servers.
+- Scripted `al wizard --answers` files that enable Muse must include the new `confirm` key `"Store Muse sessions in this repo? (login and settings stay shared)"`.
+- Scripted `al wizard --answers` files that enable Grok must include the new `confirm` key `"Use repo-local Grok home (.grok-config/) for auth, sessions, trust seeding, and status line?"`.
+- `needs review` for benchmark users. Install the matching companion with `go install github.com/conn-castle/agent-layer/cmd/al-benchmark@v1.14.0` (Go 1.27.5 or newer). The new binary changes treatment arm identities. Use `--recover-only` for compatible reports and evidence-backed terminal verifier timeouts to avoid repeat paid runs.
+- `breaking/manual` for projects below v1.0.0 or provider CLIs below the v1.5.0 minimums. Follow the applicable earlier upgrade guide rows.
+- Before downgrading to v1.13.1 or earlier, remove `local_config_dir` from `[agents.muse]` and `[agents.grok]` in `.agent-layer/config.toml`. This applies to every upgraded repository, because the migration adds the Grok setting. Older versions reject unknown keys. For downgrades to v1.12.1 or earlier, also follow the v1.13.0 downgrade notes.
 
 ## v1.13.1 - 2026-12-26
 

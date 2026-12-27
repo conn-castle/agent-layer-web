@@ -990,7 +990,7 @@ Common outputs include:
 - `.agy/antigravity-cli/mcp_config.json`, `.claude/settings.json`, `.claude/skills/`, `.mcp.json`
 - `.agy/antigravity-cli/settings.json` (shared state patched at Agent Layer-managed model, `permissions.allow`, and `agent_specific` paths)
 - `.codex/` (generated config and rules)
-- `.copilot/mcp-config.json` (Copilot CLI does not discover this file natively; `al copilot` loads it with `--additional-mcp-config`)
+- `.copilot/mcp-config.json` (`al copilot` loads it with `--additional-mcp-config` because Copilot CLI does not discover it automatically). If `.copilot` is a symlink, `al sync` leaves it untouched when Copilot CLI is disabled and reports an error when enabled.
 - `.grok/config.toml`
 - `.grok/hooks/agent-layer-chime.json` when `notifications.chime` is enabled
 - `.mcp.json` also serves Muse when enabled; Muse runtime storage remains native
@@ -998,6 +998,10 @@ Common outputs include:
 - `.github/copilot-instructions.md`
 - `AGENTS.md`, `.claude/CLAUDE.md`
 - repo-local VS Code launchers under `.agent-layer/` when VS Code is enabled (for example `open-vscode.command`, `open-vscode.sh`, and `open-vscode.app/`)
+
+Before changing workspace outputs, `al sync` checks `.github` for Copilot instructions and `.agents` for shared skills. The same checks apply when a linked worktree refreshes User Config. Sync checks `.agents` even when all shared clients are disabled because it removes stale skills. It also checks `.vscode` when either VS Code integration is enabled. A symlink or file in place of a required directory stops sync before it updates instructions, skills, or settings. Sync creates missing directories when writing the files.
+
+If `.vscode/settings.json` itself links to a regular file, sync reads the linked settings and replaces the link with the merged file, leaving the target unchanged.
 
 Generated outputs are safe to delete, and `al sync` will recreate them — except the shared-state files it patches in place, `.codex/config.toml`, `.agy/antigravity-cli/settings.json`, and `.muse/hooks.json`. Retain `.muse/agent-layer-policy.json` until disabling Muse and syncing so native grants can be retired. Preserve historical Muse settings and sessions under `.muse-config/` and `.muse-data/` as well. Keep these gitignored but do not treat them as disposable: native values in the settings files and Muse sessions in the data root may not be reproducible. Managed MCP output remains safe to regenerate.
 

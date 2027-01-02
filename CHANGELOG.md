@@ -1,6 +1,43 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+## v1.15.0 - 2027-01-01
+
+### Added
+- `al dispatch steer` and MCP `dispatch_steer` give a running invocation another prompt. Claude, host Codex, Antigravity, Grok, and host Muse take it in the running turn (`delivery: "native"`). Isolated Muse runs are stopped, then the conversation continues with the prompt once termination is confirmed (`delivery: "continuation"`). Isolated Codex does not support steering and fails with exit 69.
+- Set `agents.claude.disable_synced_plugins = true` to disable claude.ai plugin and skill sync while keeping marketplace plugins. Scripted `al wizard --answers` selections must include `claude.ai plugins and skills` to keep account sync enabled.
+- Dispatch and benchmark cost estimates now cover all four Gemini Helium thinking levels on Antigravity.
+
+### Changed
+- Host Codex dispatch now runs `codex app-server --stdio` instead of `codex exec`. Existing conversations still continue and fork. A turn that Codex reports as unauthorized now sets `failure_kind: "auth_required"`. Codex dispatch still needs a Git repository, and now says so before it starts a run. New dispatched sessions have the source `vscode` instead of `exec`, so they can appear in the interactive Codex resume list.
+- Host Muse dispatch now runs `muse serve` instead of `muse exec`. Existing conversations still continue and fork. Muse is no longer offered its tool for asking the user questions; before, each question was cancelled automatically. A run that leaves a command running in the background now waits for it; before, the run failed if the command was still running five seconds after the answer. A turn that Muse reports as needing sign-in now sets `failure_kind: "auth_required"`. A conversation in which one command printed about 6 MB can now continue on Muse 1.3.0; before, the next `continue` failed.
+
+### Fixed
+- Host Codex dispatch now always applies `sandbox_mode`, `approval_policy`, and `approvals_reviewer` from `agents.codex.agent_specific`. Before, a continued conversation could keep its saved permissions instead, and Codex ignored these settings in a project it does not trust.
+- Host Agent Dispatch now records a warning in the invocation's `worker.log` when an inherited `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GROK_HOME`, or `MUSE_SESSIONS_DIR` overrides `local_config_dir = true`. Other worker diagnostics, such as provider version warnings, are recorded there too.
+- Claude dispatch now sends the prompt only after Claude has started and connected the required session MCP servers. If startup fails, exits or is cancelled first, the invocation reports `prompt_delivery: "not_delivered"` and the same handle can retry fresh, instead of failing with exit 87.
+- Isolated dispatch no longer discards the output and exit status of a provider that exits as soon as it starts, or fails with "session shutdown" instead.
+- Editing a skill import's selectors, or a managed Codex setting, now keeps a comment that follows a multi-line value.
+- Antigravity dispatch now recognizes the `-xhigh` model suffix, so benchmark runs can request the matching `xhigh` effort.
+- Grok cost estimates now use long-context rates for prompts of exactly 200,000 tokens.
+- `al wizard` now preserves user-authored `dispatch-agent` and `benchmark` skills on deselection. It still recognizes unmodified catalog installs from earlier releases.
+- `al upgrade` migrations and `al wizard` no longer replace a symlinked `.agent-layer/config.toml` with a regular file. When they would change it, they stop before writing and explain how to edit the link target or replace the link (#710).
+- `al upgrade` readiness checks now recognize generated files by the same ownership rules as `al sync`, so user files that only mention an Agent Layer marker are no longer reported as stale.
+- `al sync` no longer makes a private `.vscode/settings.json` readable by other accounts. It keeps the group and other permissions of the existing file, or of the file it links to, instead of resetting the mode to `0644`. A file that an earlier sync widened stays that way until you run `chmod 600 .vscode/settings.json`.
+- Parallel `al dispatch reserve`, `start`, and `continue` calls no longer fail with `prune expired dispatch evidence: ... directory not empty` when they remove the same expired invocations. Only one call at a time removes them, and the others continue without waiting.
+- Benchmark study validation now rejects literal credentials across disabled MCP servers, unused transport fields, launcher arguments, and URLs in any MCP field before staging (#870).
+
+### Documentation
+- `al dispatch options` can suggest `muse-wonder-full-1.0`, but it remains unpriced because [Meta offers Wonder Full only by subscription](https://dev.meta.ai/docs/muse-wonder) and publishes no per-token API rates for it.
+
+### Upgrade notes
+- `safe auto` from v1.14.3 with no migration operations. In the main checkout, run `al upgrade plan` then `al upgrade` and reconnect Agent Layer MCP servers.
+- `needs review` for scripted `al wizard --answers` (must include `claude.ai plugins and skills` to keep account sync enabled), host Codex and Muse dispatch transport changes (`codex app-server --stdio` and `muse serve`), and downgrades after setting `agents.claude.disable_synced_plugins` (unset it and run `al sync` while still on v1.15.0 before downgrading so `.claude/settings.local.json` removes `syncClaudeAiPlugins` and `syncClaudeAiSkills`).
+- `needs review` for benchmark users. Install the matching companion with `go install github.com/conn-castle/agent-layer/cmd/al-benchmark@v1.15.0` (Go 1.27.5 or newer). The updated shared Pier adapter changes all arm identities, including bare and baseline arms; use `--recover-only` for compatible reports and evidence-backed terminal verifier timeouts to avoid repeat paid runs. Replace any literal MCP credentials (including in disabled servers, unused transport fields, launcher arguments, or URLs) with `${NAME}` placeholders.
+- `breaking/manual` for projects below v1.0.0 or provider CLIs below the v1.5.0 minimums. Follow applicable earlier upgrade and downgrade notes.
+
 ## v1.14.3 - 2026-12-28
 
 ### Added

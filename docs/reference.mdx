@@ -134,6 +134,8 @@ enabled = true
 # Login credential isolation depends on the platform: macOS uses Keychain,
 # while Linux and Windows store .credentials.json under CLAUDE_CONFIG_DIR.
 # local_config_dir = false
+# Disable only plugins and skills synced from claude.ai.
+# disable_synced_plugins = true
 # Optional agent-specific passthrough config for Claude (arbitrary JSON keys).
 # Object values are deep-merged into .claude/settings.json; arrays and scalar values are replaced at their key.
 # Overlapping managed keys, such as permissions.allow, override Agent Layer-managed
@@ -291,7 +293,7 @@ Stale grants for deleted roots or roots with missing or mismatched receipts are 
 
 For Muse-enabled projects, `al doctor` reports owned rule/root counts and provable orphan roots with rule counts. If the current workspace’s receipt is missing or names another root or native policy directory, doctor warns that other workspaces’ Muse-enabled syncs may remove its grants and recommends running `al sync` here to rewrite the receipt. If ownership is uncertain because `.muse` or the receipt is symlinked, non-regular, unreadable, or malformed, doctor says the grants are kept but cleanup cannot be verified. It recommends making `.muse` a real directory and its receipt a regular file (or removing the bad receipt), then running `al sync` here. Doctor separately lists other roots whose ownership cannot be verified (unreadable, malformed or unclean receipts, symlinked roots, or symlinked or non-directory `.muse` paths); their grants are kept. Repair or remove that workspace’s receipt or bad `.muse`, then run `al sync` there. If the path is no longer a workspace (for example it is now a symlink), remove or rename that path so the next Muse-enabled sync can prune its grants. Non-directory roots such as regular files or FIFOs are provable orphans and are listed for pruning. Doctor also lists still-valid roots nested inside another owned root or under common locations for isolated checkouts (the working and worktrees directories, the project cache, legacy `.agent-layer/tmp/`, or the native worktree directories), including copies whose parent owns no rules. Lists are bounded and sorted, and inspection is read-only. These roots are not removed automatically; leave real nested projects alone. If a listed copy is disposable, delete it then run `al sync` in a Muse-enabled workspace using that native policy directory, or set `enabled = false` under `[agents.muse]` in the copy’s `.agent-layer/config.toml` and run `al sync` there.
 
-Non-YOLO runs keep native approvals and sandboxing, pass `--approval-mode untrusted --approval-judge off`, and never receive `--disable-approval`; only explicit `approvals.mode = "yolo"` receives `--yolo`. Headless dispatch remains available under every approval mode. A read-only `muse serve` observer checks the dispatch session through Muse's supported `approval/listPending` method; when an action requires human approval, Agent Layer fails the dispatch and verifies provider termination without an inactivity deadline or broader permissions. Muse's separate `request_user_input` tool is auto-cancelled in headless dispatch with `--user-input-auto-resolve`. Completion chime projection is unsupported because no sufficiently precise native completion-hook contract was established.
+Non-YOLO runs keep native approvals and sandboxing, pass `--approval-mode untrusted --approval-judge off`, and never receive `--disable-approval`; only explicit `approvals.mode = "yolo"` receives `--yolo`. Headless dispatch remains available under every approval mode. Host dispatch reads approval requests from its own `muse serve` session; for isolated dispatch, a read-only `muse serve` observer checks Muse's supported `approval/listPending` method. When an action requires human approval, Agent Layer fails the dispatch and verifies provider termination without an inactivity deadline or broader permissions. Muse's separate `request_user_input` tool is withheld in headless dispatch. Completion chime projection is unsupported because no sufficiently precise native completion-hook contract was established.
 
 Each agent has an `enabled` flag and an optional `model` value. Omit `model` and `reasoning_effort` to use the client defaults.
 
@@ -355,6 +357,12 @@ Relative `CODEX_HOME` and `CLAUDE_CONFIG_DIR` overrides resolve from the directo
 Home comparisons recognize root symlink aliases even before the home exists. Case-only aliases match only when existing filesystem objects establish identity; a case-only spelling of a missing home leaf is unsupported until the home exists. New `.codex` homes use `0700`; existing `.codex` modes are preserved. Sync does not create `.claude-config` (Claude owns it), and `.claude`/`.grok` project directories are separate from credential homes.
 
 HerdR captures the effective absolute provider home for Codex, Claude, and Grok before handoff and includes it in the recovery command. Recovery keeps that home across working-directory changes; an unset override remains unset. Older launch records without a home retain their previous recovery behavior until relaunched.
+
+**claude.ai plugins and skills**
+
+Set `agents.claude.disable_synced_plugins = true` or uncheck **claude.ai plugins and skills** in `al wizard` to stop loading account-synced plugins and skills. Built-ins, marketplace installations and `~/.claude/settings.json` stay untouched.
+
+With either `local_config_dir` setting, `al sync` sets `syncClaudeAiPlugins` and `syncClaudeAiSkills` to `false` in `.claude/settings.local.json`. Claude Code ignores these keys in the shared `.claude/settings.json` written by `agent_specific`. Sync records the previous value of each key it changes in `agentLayerManagedSettings`. Unset the option or disable both Claude agents to restore those values and delete the file if empty. Sync preserves other settings and existing opt-outs. A symlinked `.claude` blocks writes and skips cleanup.
 
 **Grok memory, permissions, and sandbox**
 
@@ -674,6 +682,7 @@ Ctrl-C cancels pending project lock waits during sync and wizard apply.
 | `al dispatch output <handle-or-invocation-id>` | Read bounded final or partial output. |
 | `al dispatch fork <handle> [--from-invocation <invocation-id>]` | Start an independent conversation at a completed turn with inherited settings. |
 | `al dispatch continue [--reservation <invocation-id>] [<handle>]` | Start another invocation in a terminal conversation. |
+| `al dispatch steer <handle-or-invocation-id>` | Give a running invocation another prompt. |
 | `al dispatch cancel <handle>` | Cancel a running invocation. |
 | `al benchmark init <selection.json>` | Create a self-contained benchmark study from a DeltaSelect selection. |
 | `al benchmark readiness` | Certify task environments without provider inference. |
@@ -909,6 +918,8 @@ Before skill selection, choose whether this project allows each contributor’s 
 
 The wizard offers four embedded skills offline — `dispatch-agent`, `skill-sync`, `instruction-sync` and `benchmark`. Select a skill to install or repair its project directory. Deselecting an installed catalog skill removes that directory. Use `al instructions` and `al skills` for explicit Git imports. Accepted wizard and profile changes can establish explicit orders for existing local instructions. To track `.agent-layer/`, remove or comment out `/.agent-layer/` in `.agent-layer/gitignore.block` and run `al sync`. Keep `.agent-layer/.gitignore` to protect secrets and generated state.
 
+If `.agent-layer/config.toml` is a symlink and your choices or profile would change it, `al wizard` stops before writing. Make the previewed config changes in the link target, or replace the link with a regular file, then rerun the wizard to apply your other choices. It also stops if the link target is missing.
+
 The wizard rewrites `config.toml` in a fixed preferred section order and creates backups in `.agent-layer/state/wizard-backups/` before modifying `.agent-layer/config.toml` or `.agent-layer/.env`. An apply that leaves a file unchanged keeps that file's previous backup. An apply that fails before completing its config and `.env` writes restores the previous backups of files it left unchanged. Backup operations refuse a symlinked `.agent-layer/`, `state/`, or `wizard-backups/` directory, and a backup entry that is not a regular file. Inline comments on modified lines may be moved to leading comments or removed; the original formatting is preserved in the backup files. After a successful upgrade and sync, `al upgrade` moves older backups from `.agent-layer/` into this directory, retaining conflicts with numbered `.legacy-N` suffixes.
 
 Additional modes:
@@ -1006,7 +1017,7 @@ Common outputs include:
 
 Before changing workspace outputs, `al sync` checks `.github` for Copilot instructions and `.agents` for shared skills. The same checks apply when a linked worktree refreshes User Config. Sync checks `.agents` even when all shared clients are disabled because it removes stale skills. It also checks `.vscode` when either VS Code integration is enabled. A symlink or file in place of a required directory stops sync before it updates instructions, skills, or settings. Sync creates missing directories when writing the files.
 
-If `.vscode/settings.json` itself links to a regular file, sync reads the linked settings and replaces the link with the merged file, leaving the target unchanged.
+If `.vscode/settings.json` itself links to a regular file, sync reads the linked settings and replaces the link with the merged file, leaving the target unchanged. Sync keeps the group and other permissions of the existing file or link target, and always gives the owner read and write access.
 
 Generated outputs are safe to delete, and `al sync` will recreate them — except the shared-state files it patches in place, `.codex/config.toml`, `.agy/antigravity-cli/settings.json`, and `.muse/hooks.json`. Retain `.muse/agent-layer-policy.json` until disabling Muse and syncing so native grants can be retired. Preserve historical Muse settings and sessions under `.muse-config/` and `.muse-data/` as well. Keep these gitignored but do not treat them as disposable: native values in the settings files and Muse sessions in the data root may not be reproducible. Managed MCP output remains safe to regenerate.
 
@@ -1064,7 +1075,7 @@ Agent Dispatch is a fully asynchronous, stateful interface with two ways to use
 the same backend: MCP tools for agents and `al dispatch` commands for humans and scripts.
 The MCP tools are served by the built-in `agent-layer` MCP server, which `al sync`
 projects into every enabled client. It exposes `dispatch_options`,
-`dispatch_start`, `dispatch_wait`, `dispatch_continue`, `dispatch_fork`, `dispatch_cancel`,
+`dispatch_start`, `dispatch_wait`, `dispatch_continue`, `dispatch_fork`, `dispatch_steer`, `dispatch_cancel`,
 `dispatch_inspect`, and `dispatch_output`.
 Valid dispatch targets are `codex`, `claude`, `antigravity`, `grok`, and `muse`; VS Code
 and Copilot CLI can call the MCP tools but are not dispatch targets.
@@ -1078,6 +1089,7 @@ al dispatch inspect <handle-or-invocation-id>
 al dispatch output <handle-or-invocation-id> --artifact final_answer
 al dispatch continue <handle> --prompt "Review the revision."
 al dispatch fork <handle> --from-invocation <invocation-id> --prompt "Check test coverage."
+al dispatch steer <handle-or-invocation-id> --prompt "Fix the failing test first."
 al dispatch cancel <handle-or-invocation-id>
 ```
 
@@ -1098,7 +1110,7 @@ session-scoped skills, and any persisted explicit
 `max_depth` cap (omitting `--max-depth` with no inherited cap preserves
 repo-local `dispatch.max_depth` behavior) and returns immediately. Once a
 dispatched worker reaches its effective depth cap, state-changing dispatch
-operations (`reserve`, `start`, `continue`, `cancel` via CLI or MCP) fail
+operations (`reserve`, `start`, `continue`, `fork`, `steer`, `cancel` via CLI or MCP) fail
 immediately with exit 75 while read-only operations (`options`, `wait`,
 `inspect`, `output`, `quota`) remain allowed. Reservation lookup and
 continuation-eligibility checks use dedicated exit codes: 80 (not found), 81
@@ -1113,7 +1125,7 @@ object; `wait` also writes its terminal JSON result before a non-zero
 failed-invocation exit.
 
 The agent-facing interface contains read-only `options` and `wait`, plus
-`start`, `continue`, and `cancel`. Parallel work uses independent conversation
+`start`, `continue`, [`steer`](./agent-dispatch.mdx#steer-a-running-invocation), and `cancel`. Parallel work uses independent conversation
 handles rather than a fanout resource. See [Agent Dispatch](./agent-dispatch.mdx)
 for the complete lifecycle, MCP interface, timeout behavior, and configuration.
 
